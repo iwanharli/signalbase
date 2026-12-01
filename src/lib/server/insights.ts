@@ -52,7 +52,10 @@ const shiftDay = (day: string, offset: number) => new Date(Date.parse(`${day}T12
  * calendar days ending the day before (source timestamps are Jakarta wall-clock times); items from `end` on are left out.
  */
 function windowWhere(type: MediaType, scope: KeyScope, days: number, end?: string) {
-  const { where, values } = buildWhere(type, new URLSearchParams(), scope);
+  // The window's days as a date range (one day wider, the exact window follows below), so a long keyword list's stored
+  // matches are cut to the window: without it every stored code (PPIS: 284,000 over 90 days) was looked up, ~20 s.
+  const range = new URLSearchParams({ from: shiftDay(end ?? jakartaDate(0), -(days + 1)), ...(end ? { to: end } : {}) });
+  const { where, values } = buildWhere(type, range, scope);
   const ts = COLUMNS[type].timestamp;
   let now = "now()";
   if (end) { values.push(end); now = `$${values.length}::date::timestamp`; }
