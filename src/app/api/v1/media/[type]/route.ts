@@ -6,7 +6,8 @@ import { apiPreflight, apiRoute, type ApiCaller } from "@/lib/server/apiKey";
 import { sourceErrorResponse } from "@/lib/server/bank/errors";
 import { clampHistory } from "@/lib/server/plan";
 import { analysisForPlan } from "@/lib/media/planAnalysis";
-import { countCapped, fetchItemsByCode, filterOptions, listItems, moodBreakdown, moodsForCodes } from "@/lib/server/bank";
+import { breakdown, BREAKDOWN_FIELDS, countCapped, fetchItemsByCode, filterOptions, isBreakdownField, listItems, moodBreakdown, moodsForCodes } from "@/lib/server/bank";
+import { sentimentOf, sentimentSplit } from "@/lib/media/sentiment";
 import { matchedKeywords } from "@/lib/server/bank/socialMetadata";
 import { COUNT_CAP } from "@/lib/server/bank/stats";
 import { ANY_LABEL, firstManualLabel } from "@/lib/media/manualLabels";
@@ -22,6 +23,9 @@ type Context = { params: Promise<{ type: string }> };
 //   GET /api/v1/media/{social|online}?from=&to=&q=&source=&mood=&sort=&page=&size=&…
 //   GET /api/v1/media/{social|online}?aiCategory=QW3&from=&to=&sort=&page=&size=   items in one AI category
 //   GET /api/v1/media/{social|online}?view=summary&…   total + split by mood (+ AI categories)
+//   GET /api/v1/media/{social|online}?view=breakdown&by=day|source|province|city|mood&from=&to=&…   items per group, each
+//       with its emotions (social) or sentiments (online) and a negative/neutral/positive split; `from` defaults to 30 days
+//       ago; city is online only. Not combined with label or aiCategory.
 //   GET /api/v1/media/{social|online}?view=options     choices for filter dropdowns (sources, provinces, moods, post types)
 //   GET /api/v1/media/{social|online}?view=trend&interval=week|day&from=&to=   labelled items per period and AI category
 //   GET /api/v1/media/{social|online}?label=Hoaks&…    items with one manual label (label=__any: every labelled item);
@@ -51,6 +55,22 @@ export const GET = apiRoute(async (req: Request, { params }: Context, { keyId, s
     if (query.get("view") === "trend") {
       if (!categories) return NextResponse.json({ error: "Kunci ini tidak memakai kategorisasi AI" }, { status: 400 });
       return NextResponse.json(await categoryTrend(keyId, type, categories, query.get("interval") === "day" ? "day" : "week", query));
+    }
+
+    if (query.get("view") === "breakdown") {
+      const by = query.get("by");
+      if (!isBreakdownField(by)) return NextResponse.json({ error: `Parameter by tidak valid: pakai ${BREAKDOWN_FIELDS.join(", ")}` }, { status: 400 });
+      if (by === "city" && type !== "online") return NextResponse.json({ error: "by=city hanya untuk media online" }, { status: 400 });
+      // Counts run over the source database only, so they cannot follow labels or AI categories (stored in Signalbase).
+      if (manualLabel || query.get("aiCategory") || (categories && await effectiveCategoryFilter(keyId, null))) {
+        return NextResponse.json({ error: "view=breakdown belum bisa digabung dengan label atau kategori AI" }, { status: 400 });
+      }
+      const range = withDefaultFrom(query);
+      const rows = await breakdown(type, range, scope, by);
+      return NextResponse.json({
+        by, from: range.get("from"), to: range.get("to"), total: rows.reduce((sum, row) => sum + row.n, 0),
+        items: rows.map((row) => ({ ...row, sentiment: sentimentSplit(row.moods) })),
+      });
     }
 
     if (query.get("view") === "options") {
@@ -117,8 +137,20 @@ export const GET = apiRoute(async (req: Request, { params }: Context, { keyId, s
   }
 });
 
+/** Breakdowns cover this many days when the request gives no start: counting a long keyword list's whole history is slow. */
+const DEFAULT_BREAKDOWN_DAYS = 30;
+
+/** The request with `from` set to DEFAULT_BREAKDOWN_DAYS ago (Jakarta date) when it has neither `from` nor `since`. */
+function withDefaultFrom(query: URLSearchParams) {
+  if (query.get("from") || query.get("since")) return query;
+  const range = new URLSearchParams(query);
+  range.set("from", new Date(Date.now() - (DEFAULT_BREAKDOWN_DAYS - 1) * 86_400_000).toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" }));
+  return range;
+}
+
 /** API shape of an item; `classification` is present (possibly null) only for keys with AI categorisation, `labels` and
  *  `manualLabel` only for keys with label choices. */
 function toPublic({ code, ...item }: MediaItem, type: MediaType, labels: Awaited<ReturnType<typeof classificationsFor>> | null, manual: Awaited<ReturnType<typeof itemLabelsFor>> | null) {
-  return { id: code, type, ...item, ...(labels ? { classification: labels.get(code) ?? null } : {}), ...(manual ? { manualLabel: firstManualLabel(manual.get(code) ?? []), labels: (manual.get(code) ?? []).map(({ label, source, score }) => ({ label, source, score })) } : {}) };
+  // `mood` is the post's emotion (social) or the article's sentiment (online); `sentiment` is the same as negative/neutral/positive.
+  return { id: code, type, ...item, sentiment: sentimentOf(item.mood), ...(labels ? { classification: labels.get(code) ?? null } : {}), ...(manual ? { manualLabel: firstManualLabel(manual.get(code) ?? []), labels: (manual.get(code) ?? []).map(({ label, source, score }) => ({ label, source, score })) } : {}) };
 }

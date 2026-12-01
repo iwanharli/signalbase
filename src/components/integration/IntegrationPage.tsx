@@ -98,13 +98,13 @@ export function IntegrationPage() {
         <CodeTabs samples={codeSamples(SITE_URL)} />
       </Section>
 
-      <Section id="endpoint" icon={IconRoute} label="ENDPOINT" title="Lima cara memanggil data yang sama."
-        text={`Semua memakai GET ${API_PATH}/{social | online} dengan parameter berbeda.`}>
+      <Section id="endpoint" icon={IconRoute} label="ENDPOINT" title="Beberapa cara memanggil data yang sama."
+        text={`Konten lewat GET ${API_PATH}/{social | online}, isu lewat GET /api/v1/issues/{social | online}.`}>
         <div className={c.endpoints}>
           {ENDPOINTS.map((e) => (
             <article key={e.name} className={c.endpoint}>
               <header><b>{e.name}</b>{e.needsAi && <span className={c.aiBadge}><IconSparkles size={11} />Kategorisasi AI</span>}</header>
-              <code><span className={c.get}>GET</span> {API_PATH}/social{e.query}</code>
+              <code><span className={c.get}>GET</span> {e.path ?? `${API_PATH}/social`}{e.query}</code>
               <p>{e.description}</p>
             </article>
           ))}

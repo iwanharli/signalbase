@@ -95,6 +95,60 @@ export async function dailyVolume(type: MediaType, days = 14, scope?: KeyScope):
   return [...closed, ...current.filter((d) => d.day === today)];
 }
 
+/** What the public API can break matches down by. `city` exists for online news only. */
+export const BREAKDOWN_FIELDS = ["day", "source", "province", "city", "mood"] as const;
+export type BreakdownField = (typeof BREAKDOWN_FIELDS)[number];
+export const isBreakdownField = (value: string | null): value is BreakdownField => BREAKDOWN_FIELDS.includes(value as BreakdownField);
+
+/** One group: its value (a date, source, region code or mood; null = unknown), a readable name for regions, its item
+ *  count, and its items per emotion (social) or sentiment (online), value null = not analysed yet. */
+export type BreakdownRow = { value: string | null; label: string | null; n: number; moods: { value: string | null; n: number }[] };
+
+/** The grouping expression, its name column and the join that names it. */
+function breakdownSql(type: MediaType, field: BreakdownField) {
+  const c = COLUMNS[type];
+  switch (field) {
+    case "day": return { value: `to_char(${c.timestamp}::date, 'YYYY-MM-DD')`, label: "NULL", join: "" };
+    case "source": return { value: c.source, label: "NULL", join: "" };
+    case "mood": return { value: `lower(${c.mood})`, label: "NULL", join: "" };
+    case "province": {
+      const code = type === "social" ? "a.province_id::text" : "n.region_code";
+      return { value: code, label: "pr.name", join: `LEFT JOIN region_indonesia_provinces pr ON pr.province_code = ${code}` };
+    }
+    case "city": return { value: "n.city_code", label: "ci.name", join: "LEFT JOIN region_indonesia_cities ci ON ci.city_code = n.city_code" };
+  }
+}
+
+// Same lifetime as the mood split: a long range over a broad scope takes several seconds, so it is served stale while it
+// refreshes and only the first request waits.
+const breakdownCache = sharedCache<BreakdownRow[]>("bank.breakdown", { ttlMs: 10 * 60_000, maxEntries: 300, staleWhileRevalidate: true });
+
+/** Matches grouped by one field, each with its emotion or sentiment split. Days come oldest first, everything else largest first. */
+export function breakdown(type: MediaType, params: URLSearchParams, scope: KeyScope, field: BreakdownField) {
+  if (field === "city" && type !== "online") throw new Error("city is only recorded for online news");
+  return breakdownCache(`${filterKey(type, params, scope)}|${field}`, async () => {
+    const c = COLUMNS[type];
+    const g = breakdownSql(type, field);
+    const { where, values } = buildWhere(type, params, scope);
+    const { rows } = await withLongTimeout(REQUEST_TIMEOUT_MS, (client) => client.query<{ value: string | null; label: string | null; mood: string | null; n: number }>(
+      `SELECT ${g.value} AS value, max(${g.label}) AS label, nullif(lower(${c.mood}), '') AS mood, count(*)::int AS n
+       FROM ${c.from} ${g.join} WHERE ${where} GROUP BY 1, 3`, values));
+    const groups = new Map<string | null, BreakdownRow>();
+    for (const row of rows) {
+      const group = groups.get(row.value) ?? { value: row.value, label: row.label, n: 0, moods: [] };
+      group.n += row.n;
+      group.label ??= row.label;
+      group.moods.push({ value: row.mood, n: row.n });
+      groups.set(row.value, group);
+    }
+    const list = [...groups.values()];
+    for (const group of list) group.moods.sort((a, b) => b.n - a.n);
+    return field === "day"
+      ? list.sort((a, b) => (a.value ?? "").localeCompare(b.value ?? ""))
+      : list.sort((a, b) => b.n - a.n);
+  });
+}
+
 /** Emotion or sentiment split over a known set of items (e.g. the ones the AI has labelled). */
 export async function moodsForCodes(type: MediaType, codes: string[]): Promise<MoodCount[]> {
   if (!codes.length) return [];

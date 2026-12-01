@@ -8,4 +8,4 @@
 //   cache.ts    shared TTL cache helper
 export { fetchItemsByCode, filterCodes, listItems, listItemsFromCursor, type TimeCursor } from "./items";
 export { filterOptions } from "./options";
-export { countCapped, countExact, dailyVolume, moodBreakdown, moodsForCodes } from "./stats";
+export { breakdown, BREAKDOWN_FIELDS, countCapped, countExact, dailyVolume, isBreakdownField, moodBreakdown, moodsForCodes, type BreakdownField, type BreakdownRow } from "./stats";

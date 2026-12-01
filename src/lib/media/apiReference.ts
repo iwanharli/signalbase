@@ -8,10 +8,15 @@ export type Param = { name: string; values: string; description: string; scope?:
 export const API_PATH = "/api/v1/media";
 export const MAX_PAGE_SIZE = 100;
 
-/** The calls one key can make. `query` is appended to /api/v1/media/{type}. */
-export const ENDPOINTS: { name: string; query: string; description: string; needsAi?: boolean }[] = [
+export const ISSUES_PATH = "/api/v1/issues";
+
+/** The calls one key can make. `query` is appended to `path` (default /api/v1/media/social). */
+export const ENDPOINTS: { name: string; query: string; description: string; needsAi?: boolean; path?: string }[] = [
   { name: "Daftar konten", query: "?from=2026-11-01&mood=negative&size=50", description: "Post atau berita dalam cakupan kunci, terbaru dulu, dengan semua filter di bawah. Setiap item membawa analisis, pembuat, dan keyword yang cocok." },
   { name: "Ringkasan", query: "?view=summary&from=2026-11-01", description: "Total item dan sebaran emosi / sentimen untuk filter yang sama, plus sebaran kategori AI bila aktif." },
+  { name: "Rekap", query: "?view=breakdown&by=day&from=2026-11-01", description: "Jumlah item per hari, sumber, provinsi, kota (online), atau emosi/sentimen. Setiap baris membawa sebaran emosi (social) atau sentimen (online) dan pembagian negatif/netral/positif. Tanpa from: 30 hari terakhir." },
+  { name: "Daftar isu", path: `${ISSUES_PATH}/online`, query: "?days=7", description: "Isu berita yang judulnya menyebut keyword kunci Anda (3, 7, 14, atau 30 hari). /social: isu media sosial proyek (klaster post, dihitung ulang tiap jam)." },
+  { name: "Detail isu", path: `${ISSUES_PATH}/online/{id}`, query: "?page=1", description: "Satu isu: berita-beritanya (20 per halaman, terbaru dulu) dan media yang paling banyak memberitakan. /social/{id}: klaster dengan semua id post anggotanya." },
   { name: "Pilihan filter", query: "?view=options", description: "Daftar sumber, emosi, provinsi, dan jenis post yang tersedia, untuk mengisi dropdown di aplikasi Anda." },
   { name: "Satu kategori AI", query: "?aiCategory=QW3&size=50", description: "Item yang diberi label pada satu kategori AI milik kunci Anda.", needsAi: true },
   { name: "Tren kategori", query: "?view=trend&interval=week&from=2026-10-01", description: "Jumlah item per minggu atau per hari untuk setiap kategori AI.", needsAi: true },
@@ -74,7 +79,8 @@ export const FIELDS: [string, string, string][] = [
   ["author", "objek | null", "Pembuat: name, username, profileUrl, accountType, followers, following"],
   ["language", "string | null", "Bahasa sumber (id, en, …)"],
   ["category · province · city · location", "string | null", "Kategori, provinsi, kota, dan lokasi yang disebut"],
-  ["mood · moodLevel", "string · 1–5", "Emosi/sentimen dan intensitasnya"],
+  ["mood · moodLevel", "string · 1–5", "Social: emosi post (marah, menolak, mendukung, netral, …) dan intensitasnya 1–5. Online: sentimen berita (positive, neutral, negative), moodLevel null. null bila belum dianalisis"],
+  ["sentiment", "negative | neutral | positive | null", "mood yang sama sebagai tiga kelas (emosi kritis seperti skeptis dihitung netral); null bila belum dianalisis"],
   ["metrics", "objek", "likes, comments, shares, views (null bila tidak tersedia)"],
   ["analysis", "objek | null", "summary, target, score, signals, topics, factors, relevance"],
   ["matchedKeywords", "string[]", "Keyword kunci Anda yang disebut item ini"],
@@ -104,7 +110,7 @@ export const LIST_RESPONSE = `{
     "publishedAt": "2026-11-06T02:38:00.000Z",
     "author": { "name": "Rina Kusuma", "username": "rinakusuma", "followers": 1840 },
     "language": "id", "province": "Jawa Timur",
-    "mood": "mendukung", "moodLevel": 3,
+    "mood": "mendukung", "moodLevel": 3, "sentiment": "positive",
     "metrics": { "likes": 128, "comments": 24, "shares": 41, "views": null },
     "analysis": { "summary": "Apresiasi kecepatan layanan", "relevance": "include", … },
     "matchedKeywords": ["pelayanan publik"],
@@ -119,6 +125,23 @@ export const SUMMARY_RESPONSE = `{
     { "value": "menolak", "n": 224 },
     { "value": "marah",   "n": 112 }
   ]
+}`;
+
+export const BREAKDOWN_RESPONSE = `{
+  "by": "province", "from": "2026-11-01", "to": null, "total": 35012,
+  "items": [{
+    "value": "32", "label": "Jawa Barat", "n": 2637,
+    "moods": [{ "value": "negative", "n": 1104 }, { "value": "positive", "n": 702 }, { "value": null, "n": 210 }, …],
+    "sentiment": { "negative": 1104, "neutral": 621, "positive": 702, "unlabelled": 210 }
+  }, …]
+}`;
+
+export const ISSUES_RESPONSE = `{
+  "type": "online", "days": 7, "topic": "nasional",
+  "issues": [{
+    "id": "719336", "title": "…", "label": "…", "newsCount": 42, "score": 87.5, "active": true,
+    "firstSeenAt": "2026-11-27T01:10:00.000Z", "lastSeenAt": "2026-12-01T08:45:00.000Z"
+  }]
 }`;
 
 /** Ready-to-paste examples for the list call. `origin` is the site's own address. */

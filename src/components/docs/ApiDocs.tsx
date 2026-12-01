@@ -4,7 +4,7 @@ import { CopyButton, Tooltip } from "@mantine/core";
 import {
   IconAlertTriangle, IconBolt, IconCheck, IconCopy, IconKey, IconListDetails, IconLock, IconRoute, IconShieldLock, IconTable, IconTag,
 } from "@tabler/icons-react";
-import { ERRORS, FIELDS, LIST_RESPONSE, PARAM_GROUPS, SUMMARY_RESPONSE, type Scope } from "@/lib/media/apiReference";
+import { BREAKDOWN_RESPONSE, ERRORS, FIELDS, ISSUES_RESPONSE, LIST_RESPONSE, PARAM_GROUPS, SUMMARY_RESPONSE, type Scope } from "@/lib/media/apiReference";
 import classes from "./apiDocs.module.css";
 
 // ── Content ────────────────────────────────────────────────────────────────────
@@ -88,6 +88,8 @@ export function ApiDocs() {
   const endpoint = `${origin}/api/v1/media`;
   const listExample = `curl -H "Authorization: Bearer $SIGNALBASE_KEY" \\\n  "${endpoint}/online?from=2026-11-01&mood=negative&size=50"`;
   const summaryExample = `curl -H "x-api-key: $SIGNALBASE_KEY" \\\n  "${endpoint}/social?view=summary&from=2026-10-31"`;
+  const breakdownExample = `curl -H "x-api-key: $SIGNALBASE_KEY" \\\n  "${endpoint}/online?view=breakdown&by=province&from=2026-11-01"`;
+  const issuesExample = `curl -H "x-api-key: $SIGNALBASE_KEY" \\\n  "${origin}/api/v1/issues/online?days=7"`;
   const fetchExample = `const res = await fetch("${endpoint}/social?relevance=relevant&level=4", {
   headers: { Authorization: \`Bearer \${process.env.SIGNALBASE_KEY}\` },
 });
@@ -157,6 +159,25 @@ const { items, total, capped } = await res.json();`;
                 <CodeBlock language="json · 200" code={SUMMARY_RESPONSE} />
               </div>
               <p className={classes.note}>Sebaran dihitung dari 10.000 item terbaru yang cocok dan mengabaikan filter <code>mood</code> agar semua bagian tetap terlihat; <code>total</code> tetap mengikutinya.</p>
+            </article>
+
+            <article className={classes.endpoint}>
+              <header><span className={classes.method}>GET</span><code>/api/v1/media/{"{social|online}"}<b>?view=breakdown&amp;by=…</b></code></header>
+              <p>Jumlah item per <code>day</code>, <code>source</code>, <code>province</code>, <code>city</code> (online), atau <code>mood</code>. Setiap baris membawa sebaran emosi (social) atau sentimen (online) dan pembagian <code>sentiment</code> negatif/netral/positif.</p>
+              <div className={classes.split}>
+                <CodeBlock language="bash" code={breakdownExample} />
+                <CodeBlock language="json · 200" code={BREAKDOWN_RESPONSE} />
+              </div>
+              <p className={classes.note}>Tanpa <code>from</code>, rekap mencakup 30 hari terakhir. Menghitung semua item yang cocok (bukan sampel); belum bisa digabung dengan <code>label</code> atau <code>aiCategory</code>.</p>
+            </article>
+
+            <article className={classes.endpoint}>
+              <header><span className={classes.method}>GET</span><code>/api/v1/issues/{"{social|online}"}</code></header>
+              <p>Isu dalam cakupan kunci. <code>online</code>: isu berita yang judulnya menyebut keyword Anda (<code>?days=3|7|14|30</code>). <code>social</code>: isu media sosial proyek (klaster post, dihitung ulang tiap jam). Detail: <code>/api/v1/issues/{"{type}"}/{"{id}"}</code>.</p>
+              <div className={classes.split}>
+                <CodeBlock language="bash" code={issuesExample} />
+                <CodeBlock language="json · 200" code={ISSUES_RESPONSE} />
+              </div>
             </article>
 
             <CodeBlock language="typescript" code={fetchExample} />
