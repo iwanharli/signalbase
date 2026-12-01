@@ -51,16 +51,18 @@ export const topicTerms = (topic: IssueTopic): readonly string[] => ISSUE_TOPICS
 
 /**
  * WHERE fragment: title mentions any project keyword (none = all) AND any topic term (none = all) AND contains no
- * SPAM_TERMS word. Params are numbered from `first`, in that order.
+ * SPAM_TERMS word. Params are numbered from `first`, in that order; the keywords are one lower-cased text[] param.
+ * Keywords go through strpos over one array rather than one ILIKE each: with 346 keywords (PPIS) the ILIKE chain took
+ * 11–15 s over a week of issues, strpos 3–8 s, with the same issues matched.
  */
 export function titleFilter(keywords: string[], first: number, topic: readonly string[] = [], column = "ni.title") {
-  const params = [...likePatterns(keywords), ...likePatterns([...topic]), ...likePatterns(SPAM_TERMS)];
+  const params: unknown[] = [...(keywords.length ? [keywords.map((k) => k.toLowerCase())] : []), ...likePatterns([...topic]), ...likePatterns(SPAM_TERMS)];
   const any = (from: number, count: number) => `(${Array.from({ length: count }, (_, i) => `${column} ILIKE $${first + from + i}`).join(" OR ")})`;
-  const skipFrom = keywords.length + topic.length;
+  const kw = keywords.length ? 1 : 0;
   const parts = [
-    keywords.length ? any(0, keywords.length) : "TRUE",
-    ...(topic.length ? [any(keywords.length, topic.length)] : []),
-    ...SPAM_TERMS.map((_, i) => `${column} NOT ILIKE $${first + skipFrom + i}`),
+    kw ? `EXISTS (SELECT 1 FROM unnest($${first}::text[]) k WHERE strpos(lower(${column}), k) > 0)` : "TRUE",
+    ...(topic.length ? [any(kw, topic.length)] : []),
+    ...SPAM_TERMS.map((_, i) => `${column} NOT ILIKE $${first + kw + topic.length + i}`),
   ];
   return { sql: parts.join(" AND "), params };
 }

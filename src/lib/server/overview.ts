@@ -13,6 +13,8 @@ import { snaIssueGraph } from "./issueClusters/sna";
 import { DEFAULT_SNA_LIMIT } from "@/lib/sna";
 import { KEYWORD_RANGES, keywordCounts, MANY_KEYWORDS } from "./keywordCounts";
 import { usesMatches } from "./projectMatches";
+import { listIssues } from "./bank/issues";
+import { DEFAULT_ISSUE_DAYS, DEFAULT_ISSUE_TOPIC } from "@/lib/issues";
 
 export type TypeStats = { daily: DailyCount[]; moods: MoodCount[]; latest: MediaItem[] };
 
@@ -74,6 +76,8 @@ async function warmAll() {
     await step(`${name} stats`, () => Promise.all([typeStats("social", scope), typeStats("online", scope)]));
     await step(`${name} insights 7`, () => Promise.all([typeInsights("social", 7, scope), typeInsights("online", 7, scope)]));
     await step(`${name} media`, () => warmMediaPages(scope));
+    // Online issues as Beranda and the issue page open them: matching their titles to a long keyword list takes seconds.
+    if (allowsType(scope, "online")) await step(`${name} isu online 7`, () => listIssues(DEFAULT_ISSUE_DAYS, scope.keywords, DEFAULT_ISSUE_TOPIC));
     // SNA as the page opens it (issue view: 10 and 25 accounts per issue; mention view: 1, 3 and 7 days).
     for (const limit of [25, 50] as const) await step(`${name} sna isu ${limit}`, () => snaIssueGraph(keys[i].id, 7, limit, null, null));
     for (const days of [1, 3, 7] as const) await step(`${name} sna mention ${days}`, () => snaGraph(days, DEFAULT_SNA_LIMIT, scope));
@@ -85,6 +89,7 @@ async function warmAll() {
     for (const [i, scope] of [undefined, ...scopes].entries()) {
       if (i && waiting(i - 1)) continue;
       await step(`${i ? keys[i - 1].name : "bank"} insights ${period}`, () => Promise.all([typeInsights("social", period, scope), typeInsights("online", period, scope)]));
+      if (scope && allowsType(scope, "online")) await step(`${keys[i - 1].name} isu online ${period}`, () => listIssues(period, scope.keywords, DEFAULT_ISSUE_TOPIC));
     }
   }
 }

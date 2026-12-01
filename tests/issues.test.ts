@@ -12,19 +12,21 @@ test("keywords match literally: LIKE wildcards in a keyword are escaped", () => 
   assert.deepEqual(likePatterns(["polisi", "100%", "a_b", "c\\d"]), ["%polisi%", "%100\\%%", "%a\\_b%", "%c\\\\d%"]);
 });
 
-const SKIP_SQL = "ni.title NOT ILIKE $4 AND ni.title NOT ILIKE $5 AND ni.title NOT ILIKE $6 AND ni.title NOT ILIKE $7 AND ni.title NOT ILIKE $8";
 const SKIP_PARAMS = ["%zodiak%", "%zodiac%", "%iklan%", "%harga emas%", "%emas antam%"];
 
 test("title filter numbers its parameters from the given start and never inlines keywords", () => {
-  assert.deepEqual(titleFilter(["polisi", "polri"], 2), { sql: `(ni.title ILIKE $2 OR ni.title ILIKE $3) AND ${SKIP_SQL}`, params: ["%polisi%", "%polri%", ...SKIP_PARAMS] });
-  assert.deepEqual(titleFilter(["x'; --"], 2).params.slice(0, 1), ["%x'; --%"]);
+  assert.deepEqual(titleFilter(["Polisi", "polri"], 2), {
+    sql: "EXISTS (SELECT 1 FROM unnest($2::text[]) k WHERE strpos(lower(ni.title), k) > 0) AND ni.title NOT ILIKE $3 AND ni.title NOT ILIKE $4 AND ni.title NOT ILIKE $5 AND ni.title NOT ILIKE $6 AND ni.title NOT ILIKE $7",
+    params: [["polisi", "polri"], ...SKIP_PARAMS],
+  });
+  assert.deepEqual(titleFilter(["x'; --", "100%"], 2).params[0], ["x'; --", "100%"], "literal text: no LIKE wildcards to escape");
   assert.ok(!titleFilter(["x'; --"], 2).sql.includes("x'"));
 });
 
 test("a topic adds its own any-of group between the keywords and the spam skips, with params in the same order", () => {
   const { sql, params } = titleFilter(["kapolri"], 2, ["polisi", "polri", "polda"]);
-  assert.equal(sql, "(ni.title ILIKE $2) AND (ni.title ILIKE $3 OR ni.title ILIKE $4 OR ni.title ILIKE $5) AND ni.title NOT ILIKE $6 AND ni.title NOT ILIKE $7 AND ni.title NOT ILIKE $8 AND ni.title NOT ILIKE $9 AND ni.title NOT ILIKE $10");
-  assert.deepEqual(params, ["%kapolri%", "%polisi%", "%polri%", "%polda%", ...SKIP_PARAMS]);
+  assert.equal(sql, "EXISTS (SELECT 1 FROM unnest($2::text[]) k WHERE strpos(lower(ni.title), k) > 0) AND (ni.title ILIKE $3 OR ni.title ILIKE $4 OR ni.title ILIKE $5) AND ni.title NOT ILIKE $6 AND ni.title NOT ILIKE $7 AND ni.title NOT ILIKE $8 AND ni.title NOT ILIKE $9 AND ni.title NOT ILIKE $10");
+  assert.deepEqual(params, [["kapolri"], "%polisi%", "%polri%", "%polda%", ...SKIP_PARAMS]);
   assert.match(titleFilter([], 2, ["polisi"]).sql, /^TRUE AND \(ni\.title ILIKE \$2\) AND ni\.title NOT ILIKE \$3/);
 });
 
