@@ -61,16 +61,25 @@ for f in prisma/sql/*.sql; do
 done
 npx prisma db push --skip-generate
 
+# Node runs directly under PM2 (not through npm or the tsx CLI, which start it as a child process), so PM2 watches the
+# process that holds the memory and --max-memory-restart actually applies.
+start_worker() { # name, script, memory limit
+  pm2 start "$(command -v node)" --name "$1" --cwd "$APP_DIR" --max-memory-restart "$3" \
+    -- --env-file=.env --import tsx "$2" >/dev/null
+}
 switch_to() {
-  NEXT_DIST_DIR="$1" pm2 restart "$PROCESS" --update-env >/dev/null
+  pm2 describe "$PROCESS" >/dev/null 2>&1 \
+    && NEXT_DIST_DIR="$1" pm2 restart "$PROCESS" --update-env >/dev/null \
+    || NEXT_DIST_DIR="$1" MALLOC_ARENA_MAX=2 pm2 start "$(command -v node)" --name "$PROCESS" --cwd "$APP_DIR" \
+      --max-memory-restart 2G -- node_modules/next/dist/bin/next start -p 3720 -H 127.0.0.1 >/dev/null
   # AI categorisation worker: start it the first time, restart it afterwards.
   pm2 describe signalbase-classifier >/dev/null 2>&1 \
     && pm2 restart signalbase-classifier --update-env >/dev/null \
-    || pm2 start npm --name signalbase-classifier --cwd "$APP_DIR" -- run classifier >/dev/null
+    || MALLOC_ARENA_MAX=2 start_worker signalbase-classifier scripts/classifier.ts 1G
   # AI labelling worker, its own process. Exactly one instance: two would pay for the same posts twice.
   pm2 describe signalbase-label-ai >/dev/null 2>&1 \
     && pm2 restart signalbase-label-ai --update-env >/dev/null \
-    || pm2 start npm --name signalbase-label-ai --cwd "$APP_DIR" -- run label-ai >/dev/null
+    || MALLOC_ARENA_MAX=2 start_worker signalbase-label-ai scripts/label-ai.ts 1G
   # Media visual worker and the local analysis services (set up once on the server, see docs teknis Deployment).
   # The issue clustering service (signalbase-klaster) is left running: a restart drops its embedding cache and cuts a run
   # in progress. Restart it by hand only after scripts/clustering/cluster_service.py changes.
