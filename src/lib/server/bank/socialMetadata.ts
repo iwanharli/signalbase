@@ -3,8 +3,12 @@ import type { MediaType } from "@/lib/media/types";
 import { COLUMNS, keywordQuery } from "./query";
 import { bankPool } from "./pool";
 
+/** Each keyword once with its full-text query; keywords that make no query are left out. */
+export const searchableKeywords = (keywords: string[]) =>
+  [...new Set(keywords)].map((keyword) => ({ keyword, query: keywordQuery([keyword]) })).filter((entry) => entry.query);
+
 export function socialMetadataQuery(codes: string[], keywords: string[]) {
-  const searchable = [...new Set(keywords)].map((keyword) => ({ keyword, query: keywordQuery([keyword]) })).filter((entry) => entry.query);
+  const searchable = searchableKeywords(keywords);
   return {
     text: `SELECT p.post_code code, p.post_language language, p.post_url "sourceUrl",
        ARRAY(SELECT k.keyword FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS k(keyword, query, position)
@@ -25,7 +29,7 @@ export async function socialMetadata(codes: string[], keywords: string[]) {
 
 /** For each item code, the key keywords it mentions (same index and query as the scope filter). */
 export async function matchedKeywords(type: MediaType, codes: string[], keywords: string[]) {
-  const searchable = [...new Set(keywords)].map((keyword) => ({ keyword, query: keywordQuery([keyword]) })).filter((entry) => entry.query);
+  const searchable = searchableKeywords(keywords);
   if (!codes.length || !searchable.length) return new Map<string, string[]>();
   const c = COLUMNS[type];
   const { rows } = await bankPool().query<{ code: string; matched: string[] }>(

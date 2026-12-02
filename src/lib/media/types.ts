@@ -59,6 +59,8 @@ export type MediaItem = {
   body?: string | null;
   /** Public API: which of the key's keywords this item mentions. */
   matchedKeywords?: string[];
+  /** Public API: the key's keywords named only in the item's images' text or video's speech (not in its text). */
+  imageKeywords?: string[];
   /** Who posted it, when the source records it. */
   author?: Author | null;
   /** AI category, present only when browsing through an API key that uses AI categorisation. */

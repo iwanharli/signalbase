@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import pg from "pg";
-import { socialMetadataQuery } from "../src/lib/server/bank/socialMetadata";
+import { searchableKeywords, socialMetadataQuery } from "../src/lib/server/bank/socialMetadata";
+import { onlyInImages } from "../src/lib/media/keywordMatches";
 import { languageLabel } from "../src/lib/media/presentation";
 
 test("language labels preserve unknown and unspecified values", () => {
@@ -42,4 +43,10 @@ test("PostgreSQL matches metadata with scope phrase and polisi tidur rules", { s
   } finally {
     await pool.end();
   }
+});
+
+test("keywords named only in an item's images: those its text does not already name, in their order", () => {
+  assert.deepEqual(onlyInImages(["polisi"], ["polri", "polisi", "propam"]), ["polri", "propam"]);
+  assert.deepEqual(onlyInImages([], []), []);
+  assert.deepEqual(searchableKeywords(["polisi", "polisi", "!!!"]).map((e) => e.keyword), ["polisi"]);
 });

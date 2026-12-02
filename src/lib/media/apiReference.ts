@@ -83,7 +83,8 @@ export const FIELDS: [string, string, string][] = [
   ["sentiment", "negative | neutral | positive | null", "mood yang sama sebagai tiga kelas (emosi kritis seperti skeptis dihitung netral); null bila belum dianalisis"],
   ["metrics", "objek", "likes, comments, shares, views (null bila tidak tersedia)"],
   ["analysis", "objek | null", "summary, target, score, signals, topics, factors, relevance"],
-  ["matchedKeywords", "string[]", "Keyword kunci Anda yang disebut item ini"],
+  ["matchedKeywords", "string[]", "Keyword kunci Anda yang disebut teks item ini"],
+  ["imageKeywords", "string[]", "Keyword kunci Anda yang hanya disebut di teks gambar atau ucapan video item ini (tidak di teksnya)"],
   ["classification", "objek | null", "Hanya untuk kunci dengan kategorisasi AI: category, label, confidence, reason"],
   ["manualLabel", "string | null", "Hanya untuk kunci dengan pilihan label manual: satu label yang diberikan tim Anda di panel (bila lebih dari satu, yang pertama menurut urutan daftar label). Terpisah dari kategorisasi AI"],
   ["labels", "array", "Hanya untuk kunci dengan pilihan label manual: semua label item, urut daftar label; tiap isi label, source (human | ai) dan score (0-100, null untuk label dari orang)"],
@@ -114,6 +115,7 @@ export const LIST_RESPONSE = `{
     "metrics": { "likes": 128, "comments": 24, "shares": 41, "views": null },
     "analysis": { "summary": "Apresiasi kecepatan layanan", "relevance": "include", … },
     "matchedKeywords": ["pelayanan publik"],
+    "imageKeywords": [],
     "classification": { "category": "layanan_publik", "label": "Pelayanan publik", "confidence": 0.92 }
   }]
 }`;

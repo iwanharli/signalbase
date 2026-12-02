@@ -12,7 +12,8 @@ import { matchedKeywords } from "@/lib/server/bank/socialMetadata";
 import { COUNT_CAP } from "@/lib/server/bank/stats";
 import { ANY_LABEL, firstManualLabel } from "@/lib/media/manualLabels";
 import { itemLabelsFor, labelPage, projectLabels } from "@/lib/server/manualLabels";
-import { withImageSearch } from "@/lib/server/media/textSignals";
+import { imageKeywordMatches, withImageSearch } from "@/lib/server/media/textSignals";
+import { onlyInImages } from "@/lib/media/keywordMatches";
 
 const DEFAULT_PAGE_SIZE = 24;
 const MAX_PAGE_SIZE = 100;
@@ -126,12 +127,18 @@ export const GET = apiRoute(async (req: Request, { params }: Context, { keyId, s
     const pages = Math.max(1, Math.ceil(total / size));
     const page = Math.min(requestedPage, pages);
     const codes = items.map((i) => i.code);
-    const [labels, matches, manual] = await Promise.all([
+    const [labels, matches, imageMatches, manual] = await Promise.all([
       categories ? classificationsFor(keyId, type, codes, categories) : null,
       matchedKeywords(type, codes, scope.keywords),
+      // Items let in by their images' text or video's speech: those keywords too (else such an item names none).
+      imageKeywordMatches(type, codes, scope.keywords),
       labelChoices ? itemLabelsFor(keyId, type, codes, labelChoices) : null,
     ]);
-    return NextResponse.json({ page, pages, size, total, capped, items: items.map((item) => toPublic(analysisForPlan({ ...item, matchedKeywords: matches.get(item.code) ?? [] }, analysis), type, labels, manual)) });
+    return NextResponse.json({ page, pages, size, total, capped, items: items.map((item) => {
+      const inText = matches.get(item.code) ?? [];
+      const inImages = onlyInImages(inText, imageMatches.get(item.code) ?? []);
+      return toPublic(analysisForPlan({ ...item, matchedKeywords: inText, imageKeywords: inImages }, analysis), type, labels, manual);
+    }) });
   } catch (e) {
     return sourceErrorResponse(e, `v1/${type}`);
   }

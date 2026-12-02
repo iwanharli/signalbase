@@ -7,6 +7,7 @@ import type { MediaType } from "@/lib/media/types";
 import { detectActionCall, keyText, mergeKeyText, narrativeKey, numericClaims, speechLines, splitJoinedText, type OcrLine } from "@/lib/mediaVisual";
 import { wordFreq } from "./wordFrequencies";
 import { keywordQuery } from "../bank/query";
+import { searchableKeywords } from "../bank/socialMetadata";
 import { imageSearchText, parseSearch } from "@/lib/media/searchQuery";
 import { sharedCache } from "../bank/cache";
 import { prisma } from "../db";
@@ -101,6 +102,33 @@ export async function rematchProject(keyId: string, keywords: string[]) {
     FROM "MediaAsset" a
     WHERE a.id = l."assetId" AND ((a."keyWords" > 0 AND to_tsvector('indonesian', a."keyText") @@ to_tsquery('indonesian', ${query}))
       OR (a.transcript <> '' AND to_tsvector('indonesian', a.transcript) @@ to_tsquery('indonesian', ${query})))`;
+}
+
+/**
+ * For each item code, the keywords its images' text or its video's speech mention (the same rules as rematchProject,
+ * which lets such items into a project's scope), in the keywords' order. Never fails: an empty map without the media
+ * tables.
+ */
+export async function imageKeywordMatches(type: MediaType, codes: string[], keywords: string[]): Promise<Map<string, string[]>> {
+  const searchable = searchableKeywords(keywords);
+  if (!codes.length || !searchable.length) return new Map();
+  try {
+    const rows = await prisma.$queryRaw<{ code: string; matched: string[] }[]>`
+      WITH texts AS MATERIALIZED (
+        SELECT l.code,
+          CASE WHEN a."keyWords" > 0 THEN to_tsvector('indonesian', a."keyText") END key_text,
+          CASE WHEN a.transcript <> '' THEN to_tsvector('indonesian', a.transcript) END speech
+        FROM "MediaLink" l JOIN "MediaAsset" a ON a.id = l."assetId"
+        WHERE l.type = ${type} AND l.code = ANY(${codes}::text[]) AND NOT a.placeholder AND (a."keyWords" > 0 OR a.transcript <> ''))
+      SELECT m.code, array_agg(m.keyword ORDER BY m.position) matched FROM (
+        SELECT DISTINCT texts.code, k.keyword, k.position
+        FROM texts CROSS JOIN unnest(${searchable.map((e) => e.keyword)}::text[], ${searchable.map((e) => e.query)}::text[]) WITH ORDINALITY AS k(keyword, query, position)
+        WHERE texts.key_text @@ to_tsquery('indonesian', k.query) OR texts.speech @@ to_tsquery('indonesian', k.query)) m
+      GROUP BY m.code`;
+    return new Map(rows.map((r) => [r.code, r.matched]));
+  } catch {
+    return new Map();
+  }
 }
 
 // ── For the source-database queries of a project ──────────────────────────────────────────────────────────────────────
