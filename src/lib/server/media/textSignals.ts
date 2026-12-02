@@ -136,12 +136,17 @@ export async function imageKeywordMatches(type: MediaType, codes: string[], keyw
 type ImageCodes = Partial<Record<MediaType, string[]>>;
 const codesCache = sharedCache<ImageCodes>("media.imageCodes", { ttlMs: 60_000, maxEntries: 200, staleWhileRevalidate: true });
 
-/** Item codes a project matches only through image text (within the retention period). */
+/**
+ * Item codes a project matches only through image text (within the retention period). An outlet's default picture
+ * (placeholder: the same image on many of its articles) does not count: its text says nothing about the article, and a
+ * banner reading "POLISI" let every article carrying it into the scope.
+ */
 export function imageCodesFor(keyId: string): Promise<ImageCodes> {
   return codesCache(keyId, async () => {
     const since = new Date(Date.now() - RETENTION_DAYS * 86_400_000).toISOString().slice(0, 23);
     const rows = await prisma.$queryRaw<{ type: MediaType; code: string }[]>`
-      SELECT DISTINCT type, code FROM "MediaLink" WHERE ${keyId} = ANY("imageKeys") AND "publishedAt" >= ${since}::timestamp`;
+      SELECT DISTINCT l.type, l.code FROM "MediaLink" l JOIN "MediaAsset" a ON a.id = l."assetId"
+      WHERE ${keyId} = ANY(l."imageKeys") AND l."publishedAt" >= ${since}::timestamp AND NOT a.placeholder`;
     const out: ImageCodes = {};
     for (const r of rows) (out[r.type] ??= []).push(r.code);
     return out;
