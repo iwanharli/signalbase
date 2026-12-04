@@ -1,6 +1,6 @@
 # Schema database `signalbase`
 
-Dibuat 27 November 2026 dengan `npm run db:doc` dari database lokal, yang sama dengan `prisma/schema.prisma`.
+Dibuat 4 Desember 2026 dengan `npm run db:doc` dari database lokal, yang sama dengan `prisma/schema.prisma`.
 
 - Sumber kebenaran tetap `prisma/schema.prisma`; berkas ini bacaan, buat ulang bila schema berubah.
 - Perubahan diterapkan dengan `prisma db push` (tanpa folder migrations). Perubahan yang tidak bisa lewat `db push` (ganti nama, kunci utama) ada di `prisma/sql/`, dijalankan `deploy.sh` sebelum `db push`.
@@ -8,7 +8,7 @@ Dibuat 27 November 2026 dengan `npm run db:doc` dari database lokal, yang sama d
 - Database sumber (media sosial dan berita) tidak termasuk; aplikasi hanya membacanya.
 - Keterangan diambil dari komentar di `schema.prisma`.
 
-## Daftar tabel (27)
+## Daftar tabel (29)
 
 - [Account](#account)
 - [AiSetting](#aisetting)
@@ -32,6 +32,8 @@ Dibuat 27 November 2026 dengan `npm run db:doc` dari database lokal, yang sama d
 - [MediaWorkerState](#mediaworkerstate)
 - [Project](#project)
 - [ProjectAccessUsage](#projectaccessusage)
+- [ProjectMatch](#projectmatch)
+- [ProjectMatchState](#projectmatchstate)
 - [ProjectMember](#projectmember)
 - [ProjectUsage](#projectusage)
 - [ReportProfile](#reportprofile)
@@ -591,6 +593,7 @@ A monitored project: its keywords and fixed scope, and its own API key (hash/key
 | `showAnalyzedFilter` | boolean | ya | `false` | Media pages: show the "Label emosi" (analysed or not) filter in the filter drawer for this project. Off: the drawer hides it. |
 | `showRelevanceFilter` | boolean | ya | `false` | Media pages: show the "Relevansi" filter in the filter drawer for this project. Off: hidden (default still hides irrelevant posts). |
 | `keywordGroups` | jsonb | ya | `'{}'::jsonb` | Keyword groups (keyword → group name, lib/media/keywordGroups.ts): to read and count the list by theme. Not part of the scope, so regrouping changes no data and no AI labels. |
+| `apiUntil` | timestamp(3) without time zone | tidak |  | the public API refuses the project's keys from this moment; the project itself stays (lib/keyAccess.ts) |
 
 **Kunci:**
 - `PRIMARY KEY (id)`
@@ -611,6 +614,45 @@ Public API calls per client key and day (the project total stays in ProjectUsage
 
 **Kunci:**
 - `PRIMARY KEY ("projectId", "accountId", day)`
+
+## ProjectMatch
+
+Items of the source database that match a project's keywords, for projects with a long keyword list (≥ MANY_KEYWORDS): one search over hundreds of phrases takes minutes, so lib/server/projectMatches.ts matches new items every minute and the older ones once (back to ProjectMatchState.coverFrom), and the project's queries read these codes instead. Keyword match only: the project's other restrictions are still applied by the query.
+
+| Kolom | Tipe | Wajib | Default | Keterangan |
+|---|---|---|---|---|
+| `projectId` | text | ya |  |  |
+| `type` | text | ya |  | "social" \| "online" |
+| `code` | text | ya |  | post_code / news_code in the source database |
+| `at` | timestamp(3) without time zone | ya |  | The item's timestamp as the source stores it (local time, no zone), kept as is. |
+
+**Kunci:**
+- `FOREIGN KEY ("projectId") REFERENCES "Project"(id) ON UPDATE CASCADE ON DELETE CASCADE`
+- `PRIMARY KEY ("projectId", type, code)`
+
+**Index:**
+- `CREATE INDEX "ProjectMatch_projectId_type_at_idx" ON "ProjectMatch" USING btree ("projectId", type, at)`
+
+## ProjectMatchState
+
+Progress of ProjectMatch per project and media type. Ids are the source table's `id` (insert order).
+
+| Kolom | Tipe | Wajib | Default | Keterangan |
+|---|---|---|---|---|
+| `projectId` | text | ya |  |  |
+| `type` | text | ya |  |  |
+| `keywordsHash` | text | ya |  | The keywords the matches were made with (sha1 of the full-text query); different = start over. |
+| `coverFrom` | timestamp(3) without time zone | ya |  | Every item at or after this time is matched once `ready` (the backfill reached floorId). |
+| `highId` | bigint | ya |  | Forward cursor: items with an id up to here are matched. |
+| `lowId` | bigint | ya |  | Backfill cursor, going down to floorId. |
+| `floorId` | bigint | ya |  |  |
+| `ready` | boolean | ya | `false` |  |
+| `readyFrom` | timestamp(3) without time zone | tidak |  | Before `ready`: every item from this day on is matched already (the backfill walks back from the newest items), so recent ranges use the stored matches while the backfill goes on. |
+| `updatedAt` | timestamp(3) without time zone | ya |  |  |
+
+**Kunci:**
+- `FOREIGN KEY ("projectId") REFERENCES "Project"(id) ON UPDATE CASCADE ON DELETE CASCADE`
+- `PRIMARY KEY ("projectId", type)`
 
 ## ProjectMember
 

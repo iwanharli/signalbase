@@ -34,3 +34,12 @@ test("clientMayWrite: clients may only correct labels and AI categories", async 
   assert.ok(!clientMayWrite("PATCH", "/api/admin/projects/abc"));
   assert.ok(!clientMayWrite("PUT", "/api/admin/projects/abc/item-labels/x"));
 });
+
+test("apiEnded: API access ends at apiUntil, not before", async () => {
+  const { apiEnded } = await import("../src/lib/keyAccess");
+  const now = new Date("2026-12-04T17:00:00Z");
+  assert.equal(apiEnded(null, now), false);
+  assert.equal(apiEnded("2026-12-04T17:00:01Z", now), false);
+  assert.equal(apiEnded("2026-12-04T17:00:00Z", now), true);
+  assert.equal(apiEnded(new Date("2026-12-01T00:00:00Z"), now), true);
+});

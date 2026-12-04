@@ -3,7 +3,7 @@ import { isExpired, jakartaToday, limitsFor, type PlanLimits } from "../plans";
 import { EXPIRED_MESSAGE } from "./plan";
 import { NextResponse } from "next/server";
 import { parseKeyScope, type KeyScope } from "@/lib/media/keyScope";
-import { ipAllowed, originAllowed, requestHost } from "../keyAccess";
+import { apiEnded, ipAllowed, originAllowed, requestHost } from "../keyAccess";
 import { prisma } from "./db";
 import { decryptSecret, encryptSecret } from "./secrets";
 import { withImageCodes } from "./media/textSignals";
@@ -84,6 +84,9 @@ export function apiRoute<C>(handler: (req: Request, ctx: C, caller: ApiCaller) =
     const access = raw && !internal ? await accessByKey(raw) : null;
     const row = internal ?? access?.project ?? null;
     if (!row || row.revokedAt || (access && (access.keyRevokedAt || access.account.role !== "user"))) return NextResponse.json({ error: "Kunci API tidak valid" }, { status: 401 });
+
+    // Access ended on a set date: the key no longer reads data, the project itself is kept.
+    if (apiEnded(row.apiUntil)) return NextResponse.json({ error: "Akses API proyek ini sudah berakhir. Hubungi admin Signalbase.", ended: true }, { status: 403 });
 
     // Access rules: with any rule set, the call must come from an allowed IP (servers) or an allowed site (browsers).
     const host = requestHost(origin, req.headers.get("referer"));

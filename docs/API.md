@@ -220,7 +220,7 @@ Kategorisasi berjalan di background (data baru lebih dulu, lalu mundur ke data l
 | `200` | Berhasil |
 | `401` | Kunci tidak ada, salah, atau dicabut — `{ "error": "Kunci API tidak valid" }` |
 | `400` | `aiCategory` dipakai pada kunci tanpa kategorisasi AI |
-| `403` | Kunci tidak punya akses ke jenis media yang diminta |
+| `403` | Kunci tidak punya akses ke jenis media yang diminta, atau akses API proyek sudah berakhir (`ended: true`) |
 | `404` | `type` bukan `social`/`online` |
 | `502` | Sumber data tidak bisa dihubungi — `{ "error": "Sumber data tidak bisa dihubungi" }` |
 

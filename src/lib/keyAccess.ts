@@ -76,3 +76,10 @@ export function cleanRules(values: string[], normalize: (raw: string) => string 
   }
   return { rules, invalid: null };
 }
+
+// ── End of access ───────────────────────────────────────────────────────────────
+
+/** True once the project's API access has ended (an `apiUntil` at or before now). The project and its data stay. */
+export function apiEnded(until: Date | string | null | undefined, now = new Date()) {
+  return !!until && new Date(until).getTime() <= now.getTime();
+}

@@ -6,6 +6,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 | Tanggal | Yang ditambahkan |
 |---|---|
+| [2026-12-04](#2026-12-04) | Batas waktu akses API per proyek |
 | [2026-11-26](#2026-11-26) | Route `/project`, proyek media lewat `?key=`, filter media tersimpan dan URL bersih, tombol Reset filter |
 | [2026-11-18](#2026-11-18) | Tema gelap, Ringkasan didesain ulang, pencarian OR dan jeda pencarian |
 | [2026-11-17](#2026-11-17) | Filter Proyek / Isu di halaman media |
@@ -16,6 +17,12 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 | [2026-11-08](#2026-11-08) | Paket dan tagihan, Signalbase AI, pembatasan IP/domain, situs publik |
 | [2026-11-07](#2026-11-07) | Kategorisasi AI per kunci, cakupan kunci, tampilan post asli |
 | [2026-11-06](#2026-11-06) | Rilis awal |
+
+## 2026-12-04
+
+### Ditambahkan
+
+- Batas waktu akses API per proyek (tab Keamanan, "Akses API berakhir"). Sejak waktu itu API publik menolak kunci proyek dengan 403; proyek dan datanya tetap ada.
 
 ## 2026-11-26
 

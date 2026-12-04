@@ -1,17 +1,19 @@
 "use client";
-// Keamanan tab: restrict where the project's key may be used from — server IPs and/or website domains.
+// Keamanan tab: restrict where the project's key may be used from (server IPs and/or website domains) and until when.
 // Saved on its own (not through the page's save bar) because it doesn't touch the data scope or AI labels.
 import { useEffect, useState } from "react";
 import { TagsInput } from "@mantine/core";
+import { DateTimePicker } from "@mantine/dates";
 import { notifications } from "@mantine/notifications";
-import { IconDeviceFloppy, IconWorld, IconServer } from "@tabler/icons-react";
-import { MAX_ACCESS_RULES, normalizeIpRule, normalizeOriginRule } from "@/lib/keyAccess";
+import { IconCalendarOff, IconDeviceFloppy, IconWorld, IconServer } from "@tabler/icons-react";
+import { apiEnded, MAX_ACCESS_RULES, normalizeIpRule, normalizeOriginRule } from "@/lib/keyAccess";
 import { post } from "@/lib/api-client";
 import { Button } from "../ui/Button";
 import { keyInputClasses } from "./ScopeFields";
 import classes from "./projects.module.css";
 
-export type KeyAccessRules = { ips: string[]; origins: string[] };
+/** `until`: the moment the API stops serving this project (ISO), null = no end. */
+export type KeyAccessRules = { ips: string[]; origins: string[]; until: string | null };
 
 const same = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -29,16 +31,18 @@ function cleaned(values: string[], normalize: (raw: string) => string | null, wh
 export function KeyAccess({ keyId, saved, onSaved }: { keyId: string; saved: KeyAccessRules; onSaved: () => void }) {
   const [ips, setIps] = useState(saved.ips);
   const [origins, setOrigins] = useState(saved.origins);
+  const [until, setUntil] = useState(saved.until);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setIps(saved.ips); setOrigins(saved.origins); }, [saved]);
-  const dirty = !same(ips, saved.ips) || !same(origins, saved.origins);
+  useEffect(() => { setIps(saved.ips); setOrigins(saved.origins); setUntil(saved.until); }, [saved]);
+  const dirty = !same(ips, saved.ips) || !same(origins, saved.origins) || until !== saved.until;
+  const ended = apiEnded(saved.until);
   const open = !ips.length && !origins.length;
 
   const save = async () => {
     setBusy(true);
     try {
-      await post(`/api/admin/projects/${keyId}/access`, { ips, origins }, "PUT");
-      notifications.show({ color: "teal", message: ips.length || origins.length ? "Pembatasan akses disimpan" : "Kunci bisa dipakai dari mana saja" });
+      await post(`/api/admin/projects/${keyId}/access`, { ips, origins, until }, "PUT");
+      notifications.show({ color: "teal", message: ips.length || origins.length || until ? "Pembatasan akses disimpan" : "Kunci bisa dipakai dari mana saja" });
       onSaved();
     } catch (err) {
       notifications.show({ color: "red", message: (err as Error).message });
@@ -58,7 +62,7 @@ export function KeyAccess({ keyId, saved, onSaved }: { keyId: string; saved: Key
               : "Panggilan dari luar daftar ditolak dengan status 403. Panggilan diterima bila berasal dari salah satu IP atau salah satu situs di bawah."}
           </p>
         </div>
-        <span className={classes.accessState} data-open={open || undefined}>{open ? "Tanpa batasan" : "Dibatasi"}</span>
+        <span className={classes.accessState} data-open={(open && !saved.until) || undefined}>{ended ? "Berakhir" : open && !saved.until ? "Tanpa batasan" : "Dibatasi"}</span>
       </div>
 
       <div className={classes.accessFields}>
@@ -70,6 +74,12 @@ export function KeyAccess({ keyId, saved, onSaved }: { keyId: string; saved: Key
           description="Untuk halaman web yang memanggil API langsung dari browser. Contoh: kipermas.id, atau *.kipermas.id untuk semua subdomain."
           placeholder={origins.length ? "" : "app.kipermas.id"} value={origins} maxTags={MAX_ACCESS_RULES} splitChars={[",", " ", "\n"]} clearable
           onChange={(v) => setOrigins(cleaned(v, normalizeOriginRule, "Domain"))} />
+        <DateTimePicker classNames={keyInputClasses} leftSection={<IconCalendarOff size={16} />} label="Akses API berakhir"
+          description={ended
+            ? "Akses API proyek ini sudah berakhir: setiap panggilan ditolak dengan status 403. Proyek, kata kunci, dan labelnya tetap ada. Kosongkan untuk membuka lagi."
+            : "Sejak waktu ini setiap panggilan API dengan kunci proyek (termasuk kunci klien) ditolak dengan status 403. Proyek dan datanya tidak dihapus. Kosongkan bila tanpa batas."}
+          placeholder="Tanpa batas" valueFormat="D MMM YYYY, HH:mm" clearable
+          value={until ? new Date(until) : null} onChange={(d) => setUntil(d ? d.toISOString() : null)} />
       </div>
 
       {origins.length > 0 && !ips.length && (
@@ -88,7 +98,7 @@ export function KeyAccess({ keyId, saved, onSaved }: { keyId: string; saved: Key
       </p>
 
       <div className={classes.accessActions}>
-        {dirty && <Button onDark variant="secondary" disabled={busy} onClick={() => { setIps(saved.ips); setOrigins(saved.origins); }}>Batalkan</Button>}
+        {dirty && <Button onDark variant="secondary" disabled={busy} onClick={() => { setIps(saved.ips); setOrigins(saved.origins); setUntil(saved.until); }}>Batalkan</Button>}
         <Button variant="primary" icon={IconDeviceFloppy} disabled={!dirty} loading={busy} onClick={save}>Simpan pembatasan</Button>
       </div>
     </div>
