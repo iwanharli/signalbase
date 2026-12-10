@@ -173,7 +173,7 @@ const { items, total, capped } = await res.json();`;
 
             <article className={classes.endpoint}>
               <header><span className={classes.method}>GET</span><code>/api/v1/issues/{"{social|online}"}</code></header>
-              <p>Isu dalam cakupan kunci. <code>online</code>: isu berita yang judulnya menyebut keyword Anda (<code>?days=3|7|14|30</code>). <code>social</code>: isu media sosial proyek (klaster post, dihitung ulang tiap jam). Detail: <code>/api/v1/issues/{"{type}"}/{"{id}"}</code>.</p>
+              <p>Isu dalam cakupan kunci. <code>online</code>: isu berita yang judulnya menyebut keyword Anda (<code>?days=3|7|14|30</code>). <code>social</code>: isu media sosial proyek (klaster post, dihitung ulang tiap jam). Detail: <code>/api/v1/issues/{"{type}"}/{"{id}"}</code>. Jaringan (topologi) satu isu: <code>/api/v1/issues/{"{type}"}/{"{id}"}/network</code>, berisi <code>sna: {"{ nodes, links }"}</code>. Untuk <code>social</code>, pakai <code>?view=isu|mention</code> dan <code>&amp;flow=langsung|mention|rantai|gelombang</code>. Untuk <code>online</code>, hasilnya media → jurnalis, ditambah <code>ontology</code> (topik dan provinsi).</p>
               <div className={classes.split}>
                 <CodeBlock language="bash" code={issuesExample} />
                 <CodeBlock language="json · 200" code={ISSUES_RESPONSE} />

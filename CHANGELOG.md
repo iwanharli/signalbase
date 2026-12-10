@@ -6,6 +6,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 | Tanggal | Yang ditambahkan |
 |---|---|
+| [2026-12-10](#2026-12-10) | Topologi per isu di API publik |
 | [2026-12-04](#2026-12-04) | Batas waktu akses API per proyek |
 | [2026-11-26](#2026-11-26) | Route `/project`, proyek media lewat `?key=`, filter media tersimpan dan URL bersih, tombol Reset filter |
 | [2026-11-18](#2026-11-18) | Tema gelap, Ringkasan didesain ulang, pencarian OR dan jeda pencarian |
@@ -17,6 +18,12 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 | [2026-11-08](#2026-11-08) | Paket dan tagihan, Signalbase AI, pembatasan IP/domain, situs publik |
 | [2026-11-07](#2026-11-07) | Kategorisasi AI per kunci, cakupan kunci, tampilan post asli |
 | [2026-11-06](#2026-11-06) | Rilis awal |
+
+## 2026-12-10
+
+### Ditambahkan
+
+- `GET /api/v1/issues/{social|online}/{id}/network`: jaringan (topologi) satu isu untuk aplikasi lain lewat kunci API. Social: `view=isu|mention`, `flow=langsung|mention|rantai|gelombang`; online: media, jurnalis, dan ontologi.
 
 ## 2026-12-04
 
