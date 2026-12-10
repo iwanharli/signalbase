@@ -6,7 +6,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 | Tanggal | Yang ditambahkan |
 |---|---|
-| [2026-12-10](#2026-12-10) | Topologi per isu di API publik |
+| [2026-12-10](#2026-12-10) | Topologi per isu dan ontologi proyek di API publik |
 | [2026-12-04](#2026-12-04) | Batas waktu akses API per proyek |
 | [2026-11-26](#2026-11-26) | Route `/project`, proyek media lewat `?key=`, filter media tersimpan dan URL bersih, tombol Reset filter |
 | [2026-11-18](#2026-11-18) | Tema gelap, Ringkasan didesain ulang, pencarian OR dan jeda pencarian |
@@ -24,6 +24,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 ### Ditambahkan
 
 - `GET /api/v1/issues/{social|online}/{id}/network`: jaringan (topologi) satu isu untuk aplikasi lain lewat kunci API. Social: `view=isu|mention`, `flow=langsung|mention|rantai|gelombang`; online: media, jurnalis, dan ontologi.
+- `GET /api/v1/ontology?days=1|3|7|14|30[&issue=]`: ontologi proyek (isu, aktor, target, dan grafnya) lewat kunci API.
 
 ## 2026-12-04
 
