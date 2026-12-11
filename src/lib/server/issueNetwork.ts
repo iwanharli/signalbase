@@ -24,7 +24,9 @@ export function socialIssueGraph(id: string, posts: SocialIssuePosts, scope: Key
   labelled: { label: string; codes: string[] } | null = null) {
   const key = `${id}|${view}|${view === "isu" ? flow : ""}|${labelled?.label ?? ""}|${filterKey("social", new URLSearchParams(), scope)}`;
   return socialCache(key, () => withLongTimeout(REQUEST_TIMEOUT_MS, async (pool) => {
-    const { where, values } = buildWhere("social", new URLSearchParams(), scope);
+    // A project's cluster is already a list of the project's own posts: matching them against its keywords again (346
+    // for PPIS) only made the query slow (over 2 minutes), so only an early-warning cluster is limited by the scope.
+    const { where, values } = buildWhere("social", new URLSearchParams(), "cluster" in posts ? scope : OPEN_SCOPE);
     const k = `$${values.length + 1}`;
     // Label filter: only the issue's posts carrying that label in the project.
     const inLabel = labelled ? ` AND p.post_code = ANY($${values.length + 2}::text[])` : "";
