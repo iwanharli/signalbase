@@ -228,6 +228,27 @@ export async function twinsOf(id: string, keyId: string | null = null): Promise<
   };
 }
 
+export type ItemTwinGroups = { code: string; groups: { id: string; posts: number }[] };
+
+/**
+ * For each item asked about (in the key's scope), the near-duplicate groups of its analysed images and how many items in
+ * the key's scope use each group: the same picture spread by many posts (v1 media twins).
+ */
+export async function itemTwinGroups(type: MediaType, codes: string[], keyId: string): Promise<ItemTwinGroups[]> {
+  const rows = await prisma.$queryRaw<{ code: string; grp: string }[]>`
+    SELECT DISTINCT l.code, a."twinGroup" AS grp FROM "MediaLink" l JOIN "MediaAsset" a ON a.id = l."assetId"
+    WHERE l.type = ${type} AND l.code = ANY(${codes}::text[]) AND ${keyId} = ANY(l.keys)
+      AND a."twinGroup" IS NOT NULL AND a.status = 'done' AND NOT a.placeholder`;
+  const groups = [...new Set(rows.map((r) => r.grp))];
+  const counts = groups.length ? await prisma.$queryRaw<{ grp: string; posts: number }[]>`
+    SELECT a."twinGroup" AS grp, count(DISTINCT (l.type, l.code))::int AS posts FROM "MediaAsset" a JOIN "MediaLink" l ON l."assetId" = a.id
+    WHERE a."twinGroup" = ANY(${groups}::text[]) AND ${keyId} = ANY(l.keys) AND NOT a.placeholder GROUP BY 1` : [];
+  const postsOf = new Map(counts.map((c) => [c.grp, c.posts]));
+  const byCode = new Map<string, string[]>();
+  for (const r of rows) byCode.set(r.code, [...(byCode.get(r.code) ?? []), r.grp]);
+  return [...byCode].map(([code, gs]) => ({ code, groups: gs.map((id) => ({ id, posts: postsOf.get(id) ?? 1 })) }));
+}
+
 /** Shared narratives of the period: the same message (narrative key) on images of several posts, most posts first. */
 async function narrativePage(cond: ReturnType<typeof conditions>): Promise<Pick<Page, "items" | "posts" | "narratives" | "hasMore" | "next">> {
   const rows = await prisma.$queryRaw<{ key: string; posts: number; images: number; first: Date; last: Date; sample: string }[]>`

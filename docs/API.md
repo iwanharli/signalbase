@@ -191,6 +191,20 @@ Nama akun, username, dan jumlah follower **tidak pernah** dikirim.
 
 ---
 
+## Gambar kembar
+
+```
+GET /api/v1/media/{social|online}/twins?codes=<code>,<code>,…
+```
+
+Untuk tiap item yang ditanyakan (paling banyak 200 kode, hanya item dalam cakupan kunci): kelompok gambar kembar dari gambar-gambarnya, yaitu gambar yang sama atau hampir sama (di-*crop*, dikompres ulang, diubah ukurannya; dari sidik dHash pekerja media), beserta jumlah item dalam cakupan kunci yang memakai kelompok itu. Dipakai untuk melihat gambar yang disebar banyak akun.
+
+```json
+{ "items": [ { "code": "1867…", "groups": [ { "id": "a1b2…", "posts": 18 } ] } ] }
+```
+
+Item tanpa gambar, gambar yang belum dianalisis, dan item di luar cakupan kunci tidak muncul di `items`. `id` kelompok tetap selama gambarnya disimpan, jadi bisa dipakai untuk mengelompokkan item di sisi aplikasi.
+
 ## Kategorisasi AI
 
 Kunci yang memakai **kategorisasi AI** (diatur admin di panel) mendapat tambahan berikut. Kunci lain tidak berubah.

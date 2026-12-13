@@ -6,6 +6,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 | Tanggal | Yang ditambahkan |
 |---|---|
+| [2026-12-13](#2026-12-13) | Gambar kembar per item di API publik |
 | [2026-12-10](#2026-12-10) | Topologi per isu dan ontologi proyek di API publik |
 | [2026-12-04](#2026-12-04) | Batas waktu akses API per proyek |
 | [2026-11-26](#2026-11-26) | Route `/project`, proyek media lewat `?key=`, filter media tersimpan dan URL bersih, tombol Reset filter |
@@ -18,6 +19,12 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 | [2026-11-08](#2026-11-08) | Paket dan tagihan, Signalbase AI, pembatasan IP/domain, situs publik |
 | [2026-11-07](#2026-11-07) | Kategorisasi AI per kunci, cakupan kunci, tampilan post asli |
 | [2026-11-06](#2026-11-06) | Rilis awal |
+
+## 2026-12-13
+
+### Ditambahkan
+
+- `GET /api/v1/media/{social|online}/twins?codes=…`: kelompok gambar kembar (dHash) tiap item dan jumlah item dalam cakupan kunci yang memakai kelompok itu, untuk aplikasi lain melihat gambar yang disebar banyak akun.
 
 ## 2026-12-10
 
