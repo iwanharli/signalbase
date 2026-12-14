@@ -26,8 +26,8 @@
 .navGroup { display: block; padding: 12px 12px 4px; font-size: 10.5px; font-weight: 800; letter-spacing: .7px; text-transform: uppercase; color: var(--mantine-color-dimmed); }
 .navEntry:first-child .navGroup { padding-top: 4px; }
 .navEntry[data-tone="danger"] { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--mantine-color-default-border); }
-.navSub { display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px 55px; padding-left: 10px; border-left: 2px solid var(--mantine-color-default-border); }
-.navSub button { padding: 6px 10px; border: 0; border-radius: 9px; cursor: pointer; text-align: left; font: 600 13px/1.3 inherit; font-family: inherit;
+.navSub { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 6px 55px; padding-left: 8px; border-left: 1px solid var(--mantine-color-default-border); }
+.navSub button { padding: 5px 10px; border: 0; border-radius: 8px; cursor: pointer; text-align: left; font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.35;
   color: var(--mantine-color-dimmed); background: none; transition: background 160ms, color 160ms; }
 .navSub button:hover { color: var(--mantine-color-text); background: var(--mantine-color-gray-0); }
 .navSub button[data-active] { color: var(--mantine-color-violet-7); background: var(--mantine-color-violet-0); }
