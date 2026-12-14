@@ -6,7 +6,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 | Tanggal | Yang ditambahkan |
 |---|---|
-| [2026-12-14](#2026-12-14) | Kesegaran data collector per platform di Beranda (staf); kategorisasi AI proyek berkeyword banyak tidak lagi timeout; paket langganan dan tagihan dihapus |
+| [2026-12-14](#2026-12-14) | Kesegaran data collector per platform di Beranda (staf); kategorisasi AI proyek berkeyword banyak tidak lagi timeout; paket langganan dan tagihan dihapus; 7 jam data terbaru tidak lagi tersembunyi |
 | [2026-12-13](#2026-12-13) | Gambar kembar per item di API publik |
 | [2026-12-10](#2026-12-10) | Topologi per isu dan ontologi proyek di API publik |
 | [2026-12-04](#2026-12-04) | Batas waktu akses API per proyek |
@@ -29,6 +29,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 ### Diperbaiki
 
+- **Data 7 jam terakhir tidak lagi tersembunyi.** Database sumber menyimpan waktu post, berita, dan `created_at` sebagai jam WIB tanpa zona, tetapi sesinya berjalan dalam UTC. Akibatnya setiap `ts <= now()` membuang post 7 jam terakhir (Threads, X, berita; 6 jam terakhir: 1.222 post Threads, 237 post X, 1.673 berita), di panel, API publik, kategorisasi AI, dan pencocokan kata kunci; `CURRENT_DATE` juga tertinggal sampai 07.00 WIB. Kini pool koneksi sumber memakai sesi `timezone=Asia/Jakarta`. Diuji di produksi: post X terbaru yang terlihat 07.47 → 14.46 (jam sebenarnya 14.48). Instagram tetap tercatat dalam UTC di sumber (masalah collector), sehingga waktunya tampil 7 jam lebih awal.
 - **Kategorisasi AI PPIS tidak lagi timeout.** Worker kategorisasi (dan Label AI) membaca post baru lewat kursor waktu, tetapi untuk proyek berkeyword banyak setiap query mengirim **semua** kode tersimpan (PPIS: 358.559 kode sosial, ±12 MB per query) ke database sumber, sehingga query sosial selalu habis waktu dan kategorisasi PPIS tertinggal ±9 jam. Kini kode dipotong sesuai sisi kursor: post lebih baru mulai hari kursor, post lebih lama seminggu sebelum kursor (melebar ke semua kode bila seminggu itu tidak memenuhi satu halaman). Diukur di produksi: sosial gagal 28 dtk → 2,9 dtk (11.756 kode), online 6,9 → 0,4 dtk.
 
 ### Ditambahkan

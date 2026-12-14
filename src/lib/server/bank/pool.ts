@@ -23,7 +23,9 @@ function pool(name: PoolName) {
     ...SETTINGS[name],
     statement_timeout: 25_000,
     ssl: { rejectUnauthorized: false },
-    options: "-c default_transaction_read_only=on",
+    // The source stores post/news times and created_at as Jakarta wall-clock time without a zone, while its server runs in
+    // UTC: with a UTC session, every `ts <= now()` hid the newest 7 hours (and CURRENT_DATE lagged until 07:00 WIB).
+    options: "-c default_transaction_read_only=on -c timezone=Asia/Jakarta",
   });
   return pools[name];
 }
