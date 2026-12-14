@@ -1,0 +1,11 @@
+.scroll { overflow-x: auto; margin: 0 -20px; }
+.name { display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; }
+.dim { color: var(--mantine-color-dimmed); font-size: 12px; }
+.bad { color: var(--mantine-color-red-6); font-size: 12px; }
+.uses { white-space: normal !important; }
+.uses span { display: block; font-size: 12.5px; line-height: 1.5; }
+.actions { text-align: right; }
+.actions > * { display: inline-flex; }
+.link { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; cursor: pointer; font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--mantine-color-violet-6); }
+.form { display: flex; flex-direction: column; gap: 14px; }
+.label { margin: 0 0 6px; font-size: 14px; font-weight: 500; }

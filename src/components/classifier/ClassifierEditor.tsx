@@ -2,17 +2,18 @@
 // Editor for a key's AI categorisation: its own AI provider and key, prompt, categories.
 // Used on the create-key wizard and on a key's AI settings page.
 import { Fragment, useState } from "react";
-import { Loader, NumberInput, PasswordInput, Switch, Textarea, TextInput } from "@mantine/core";
-import { type Icon, IconBrandX, IconCalendar, IconCalendarEvent, IconShieldDollar, IconWorld, IconCheck, IconChevronDown, IconCopy, IconPlayerPlay, IconPlus, IconRobot, IconShieldLock, IconSparkles, IconTrash, IconX } from "@tabler/icons-react";
-import { api, post } from "@/lib/api-client";
-import { notifications } from "@mantine/notifications";
+import { Loader, NumberInput, Switch, Textarea, TextInput } from "@mantine/core";
+import { type Icon, IconBrandX, IconCalendar, IconCalendarEvent, IconShieldDollar, IconWorld, IconCheck, IconChevronDown, IconPlayerPlay, IconPlus, IconRobot, IconSparkles, IconTrash, IconX } from "@tabler/icons-react";
+import { post } from "@/lib/api-client";
 import { formatNumber } from "@/lib/media/labels";
 import { useApi } from "@/lib/useApi";
-import { apiKeyProblem, PROVIDER_PRESETS, QUICK_WIN_PRESET, type Category, type ProviderKind } from "@/lib/ai/classifier";
+import { PROVIDER_PRESETS, QUICK_WIN_PRESET, type Category, type ProviderKind } from "@/lib/ai/classifier";
 import { DatePickerInput } from "@mantine/dates";
 import dayjs from "dayjs";
 import "dayjs/locale/id";
 import { Button } from "../ui/Button";
+import { KeyPicker } from "../aiKeys/KeyPicker";
+import { keyServes } from "@/lib/ai/keys";
 import { PromptPreview } from "./PromptPreview";
 import { useRole } from "../shell/RoleContext";
 import classes from "./classifierEditor.module.css";
@@ -101,35 +102,32 @@ export function RangeField({ value, onChange, projectId, defaultChoice }: { valu
   );
 }
 
-export type ProviderDraft = { kind: ProviderKind; baseUrl: string; model: string; apiKey: string };
+/** `keyId`: the key picked from the list on /ai; null keeps the saved key. */
+export type ProviderDraft = { kind: ProviderKind; baseUrl: string; model: string; keyId: string | null };
 export type ClassifierDraft = { provider: ProviderDraft; fallback: ProviderDraft | null; enabled: boolean; prompt: string; categories: Category[]; onlineCategories: Category[] | null; labelledOnly: boolean; minBalance: number | null; dailyBudget: number | null; startFrom: string | null };
 type TestResult = { ok: boolean; ms: number; error?: string; results?: { text: string; category?: string; reason?: string | null }[] };
 
 const providerFromPreset = (id: string): ProviderDraft => {
   const p = PROVIDER_PRESETS.find((x) => x.id === id) ?? PROVIDER_PRESETS[0];
-  return { kind: p.kind, baseUrl: p.baseUrl, model: p.model, apiKey: "" };
+  return { kind: p.kind, baseUrl: p.baseUrl, model: p.model, keyId: null };
 };
 const presetOf = (provider: ProviderDraft) =>
   provider.kind === "signalbase" ? "signalbase" : provider.kind === "anthropic" ? "claude" : PROVIDER_PRESETS.find((p) => p.baseUrl && p.baseUrl === provider.baseUrl.replace(/\/+$/, ""))?.id ?? "custom";
 
 export const emptyDraft = (): ClassifierDraft => ({ provider: providerFromPreset("claude"), fallback: null, enabled: true, prompt: "", categories: [], onlineCategories: null, labelledOnly: false, minBalance: 1, dailyBudget: null, startFrom: daysAgo(7) });
 
-/** Rough checks shown before saving; the server validates again. `hasStoredKey`: an empty API key keeps the saved one. */
+/** Rough checks shown before saving; the server validates again. `hasStoredKey`: no picked key keeps the saved one. */
 export function draftProblems(draft: ClassifierDraft, hasStoredKey = false) {
   const problems: string[] = [];
   const platform = draft.provider.kind === "signalbase";
-  if (!platform && !draft.provider.apiKey.trim() && !hasStoredKey) problems.push("Isi API key penyedia AI");
-  const keyProblem = draft.provider.apiKey.trim() ? apiKeyProblem(draft.provider.kind, draft.provider.baseUrl, draft.provider.apiKey) : null;
-  if (keyProblem) problems.push(keyProblem);
+  if (!platform && !draft.provider.keyId && !hasStoredKey) problems.push("Pilih API key penyedia AI");
   if (draft.fallback) {
     const fb = draft.fallback;
     if (fb.model.trim().length < 2) problems.push("Isi model penyedia cadangan");
-    if (fb.kind === "openai_compatible" && !/^https?:\/\//.test(fb.baseUrl.trim())) problems.push("Isi base URL penyedia cadangan");
-    const fbProblem = fb.apiKey.trim() ? apiKeyProblem(fb.kind, fb.baseUrl, fb.apiKey) : null;
-    if (fbProblem) problems.push(`Cadangan: ${fbProblem}`);
+    if (fb.kind === "openai_compatible" && !/^https?:\/\//.test(fb.baseUrl.trim())) problems.push("Pilih API key penyedia cadangan");
   }
   if (!platform && draft.provider.model.trim().length < 2) problems.push("Isi model AI");
-  if (draft.provider.kind === "openai_compatible" && !/^https?:\/\//.test(draft.provider.baseUrl.trim())) problems.push("Isi base URL penyedia AI");
+  if (draft.provider.kind === "openai_compatible" && !/^https?:\/\//.test(draft.provider.baseUrl.trim())) problems.push("Pilih API key penyedia AI");
   if (draft.prompt.trim().length < 10) problems.push("Prompt minimal 10 karakter");
   const lists: [string, Category[]][] = draft.onlineCategories
     ? [["media sosial", draft.categories], ["media online", draft.onlineCategories]]
@@ -145,31 +143,10 @@ export function draftProblems(draft: ClassifierDraft, hasStoredKey = false) {
   return problems;
 }
 
-/** Copies the stored provider key; fetched only on click. */
-function CopyProviderKey({ projectId, slot }: { projectId: string; slot: "primary" | "fallback" }) {
-  const [state, setState] = useState<"idle" | "loading" | "copied">("idle");
-  const copy = async () => {
-    setState("loading");
-    try {
-      const { apiKey } = await api<{ apiKey: string }>(`/api/admin/projects/${projectId}/classifier/provider-key?slot=${slot}`);
-      await navigator.clipboard.writeText(apiKey);
-      setState("copied");
-      setTimeout(() => setState("idle"), 1600);
-    } catch (e) {
-      setState("idle");
-      notifications.show({ color: "red", message: (e as Error).message || "Gagal menyalin API key" });
-    }
-  };
-  return (
-    <Button size="sm" variant="subtle" onDark iconOnly icon={state === "copied" ? IconCheck : IconCopy} loading={state === "loading"} onClick={copy}
-      className={classes.keyCopy}>{state === "copied" ? "Tersalin" : "Salin API key tersimpan"}</Button>
-  );
-}
-
-/** Provider, model, endpoint and API key of one key's categorisation, with a connection test. */
+/** Provider, model and key (picked from the list on /ai) of one project's categorisation, with a connection test. */
 function ProviderFields({ provider, onChange, storedKeyHint, projectId, slot = "primary", noHead }: {
   provider: ProviderDraft; onChange: (p: ProviderDraft) => void; storedKeyHint?: string | null; projectId?: string | null;
-  /** Which stored key the test and copy button use when the key field is empty. */
+  /** Which stored key the test uses when none is picked. */
   slot?: "primary" | "fallback";
   /** Inside a block already titled "Penyedia AI". */
   noHead?: boolean;
@@ -194,12 +171,12 @@ function ProviderFields({ provider, onChange, storedKeyHint, projectId, slot = "
 
   return (
     <div className={classes.provider}>
-      {slot === "primary" && !noHead && <div className={classes.providerHead}><IconRobot size={15} />Penyedia AI<small>Khusus proyek ini · API key disimpan terenkripsi</small></div>}
+      {slot === "primary" && !noHead && <div className={classes.providerHead}><IconRobot size={15} />Penyedia AI<small>Key dipilih dari daftar di halaman AI</small></div>}
       <div className={classes.presets}>
         {/* User accounts may only use the public providers; custom endpoints are refused on the server too. */}
         {PROVIDER_PRESETS.filter((p) => (role === "admin" || p.id !== "custom") && (slot === "primary" || p.id !== "signalbase")).map((p) => (
           <button key={p.id} type="button" data-active={preset === p.id || undefined}
-            onClick={() => { onChange({ ...providerFromPreset(p.id), apiKey: provider.apiKey }); setTest(null); }}>{p.label}</button>
+            onClick={() => { if (p.id !== preset) onChange(providerFromPreset(p.id)); setTest(null); }}>{p.label}</button>
         ))}
       </div>
       {provider.kind === "signalbase" ? (
@@ -209,20 +186,21 @@ function ProviderFields({ provider, onChange, storedKeyHint, projectId, slot = "
         </p>
       ) : <>
       <div className={classes.row}>
+        <KeyPicker classNames={inputClasses} value={provider.keyId} storedHint={storedKeyHint}
+          accepts={(k) => (preset === "custom"
+            ? k.kind === "openai_compatible" && !PROVIDER_PRESETS.some((p) => p.baseUrl && p.baseUrl === k.baseUrl)
+            : keyServes(k, provider))}
+          // Signalbase's default key may belong to another provider than the preset shown: then the preset follows it.
+          defaultAccepts={slot === "primary" ? () => true : undefined}
+          onChange={(k) => {
+            const same = keyServes(k, provider) || (preset === "custom" && k.kind === "openai_compatible");
+            const model = same ? provider.model : PROVIDER_PRESETS.find((p) => keyServes(k, p))?.model || provider.model;
+            onChange({ ...provider, kind: k.kind, keyId: k.id, baseUrl: k.baseUrl ?? "", model });
+            setTest(null);
+          }} />
         <TextInput classNames={inputClasses} label="Model" value={provider.model} onChange={(e) => onChange({ ...provider, model: e.currentTarget.value })}
           description={provider.kind === "anthropic" ? "mis. claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5" : "Nama model sesuai dokumentasi penyedia"} />
-        {provider.kind === "openai_compatible"
-          ? <TextInput classNames={inputClasses} label="Base URL" placeholder="https://api.deepseek.com" value={provider.baseUrl}
-              onChange={(e) => onChange({ ...provider, baseUrl: e.currentTarget.value })} description="Endpoint yang menyediakan /chat/completions" />
-          : <div />}
       </div>
-      <PasswordInput classNames={inputClasses}
-        label={<span className={classes.keyLabel}>API key penyedia AI{storedKeyHint && projectId && <CopyProviderKey projectId={projectId} slot={slot} />}</span>} value={provider.apiKey} onChange={(e) => onChange({ ...provider, apiKey: e.currentTarget.value })}
-        placeholder={storedKeyHint ? `Tersimpan ••••${storedKeyHint} — kosongkan bila tidak diganti` : "Tempel API key"}
-        leftSection={<IconShieldLock size={15} />}
-        // Not a login field: stop browsers and password managers from filling in the admin password.
-        autoComplete="new-password" name={`ai-${slot}-api-key`} data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other"
-        error={provider.apiKey ? apiKeyProblem(provider.kind, provider.baseUrl, provider.apiKey) : null} />
       </>}
       <div className={classes.testRow}>
         <Button size="sm" onDark variant="secondary" icon={IconPlayerPlay} onClick={runTest} loading={testing}>{testing ? "Menguji…" : "Uji koneksi"}</Button>
@@ -261,7 +239,7 @@ export function ClassifierEditor({ draft, onChange, storedKeyHint, fallbackKeyHi
   const inputClasses = { input: classes.input, label: classes.label, description: classes.description };
 
   const blocks = [
-    block({ key: "provider", icon: IconRobot, title: "Penyedia AI", description: "Model yang memberi kategori, khusus proyek ini. API key disimpan terenkripsi.", children: <>
+    block({ key: "provider", icon: IconRobot, title: "Penyedia AI", description: "Model yang memberi kategori, khusus proyek ini. Key dipilih dari daftar di halaman AI.", children: <>
         <ProviderFields provider={draft.provider} onChange={(provider) => update({ provider })} storedKeyHint={storedKeyHint} projectId={projectId} noHead={block !== plainBlock} />
         <div className={classes.sameToggle}>
           <Switch checked={!!draft.fallback} onChange={(e) => update({ fallback: e.currentTarget.checked ? providerFromPreset("claude") : null })} color="violet" size="md"

@@ -2,13 +2,14 @@
 // AI labelling settings of a project (Label → Pelabelan AI on the project settings page), saved per project.
 // The label worker (npm run label-ai) does the labelling; progress is as of page load.
 import { useState } from "react";
-import { PasswordInput, Skeleton, Textarea, TextInput } from "@mantine/core";
-import { IconCalendar, IconCheck, IconShieldDollar, IconX, IconPlayerPlay, IconRefresh, IconRobot, IconShieldLock, IconTags } from "@tabler/icons-react";
+import { Skeleton, Textarea, TextInput } from "@mantine/core";
+import { IconCalendar, IconCheck, IconShieldDollar, IconX, IconPlayerPlay, IconRefresh, IconRobot, IconTags } from "@tabler/icons-react";
 import { defaultLabelPrompt, syncLabelList, type LabelSettings } from "@/lib/media/manualLabels";
 import { useApi } from "@/lib/useApi";
 import { notifications } from "@mantine/notifications";
 import { post } from "@/lib/api-client";
-import { apiKeyProblem } from "@/lib/ai/classifier";
+import { keyServes } from "@/lib/ai/keys";
+import { KeyPicker } from "../aiKeys/KeyPicker";
 import { LABEL_AI_PROVIDERS, labelAiProvider, type LabelAiProgress, type LabelAiSaved, type LabelAiState } from "@/lib/ai/labelAi";
 import { daysAgo, RangeField } from "../classifier/ClassifierEditor";
 import { Button } from "../ui/Button";
@@ -92,27 +93,26 @@ function LabelAiPanel({ keyId, labels, initial, progress, onSaved }: { keyId: st
     return stored.webSearch ? stored : LABEL_AI_PROVIDERS[0];
   });
   const [model, setModel] = useState<string>(initial && initial.provider === provider.id ? initial.model : provider.model);
-  const [apiKey, setApiKey] = useState("");
+  const [aiKeyId, setAiKeyId] = useState<string | null>(initial && initial.provider === provider.id ? initial.keyId : null);
   const [test, setTest] = useState<TestResult | null>(null);
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [startFrom, setStartFrom] = useState<string | null>(() => (initial ? initial.startFrom : daysAgo(7)));
-  const keyProblem = apiKey ? apiKeyProblem("openai_compatible", provider.baseUrl, apiKey) : null;
   // A stored key counts only for the provider it was entered for.
   const storedHint = saved?.provider === provider.id ? saved.apiKeyHint : null;
-  const ready = (!!apiKey || !!storedHint) && !keyProblem && model.trim().length >= 2;
+  const ready = (!!aiKeyId || !!storedHint) && model.trim().length >= 2;
   const busy = testing || saving;
 
   const pickProvider = (next: (typeof LABEL_AI_PROVIDERS)[number]) => {
     if (next.id === provider.id) return;
-    // The typed key belongs to the previous provider, so it must not be sent to the next one.
-    setProvider(next); setModel(saved?.provider === next.id ? saved.model : next.model); setApiKey(""); setTest(null);
+    // The picked key belongs to the previous provider, so it must not be sent to the next one.
+    setProvider(next); setModel(saved?.provider === next.id ? saved.model : next.model); setAiKeyId(saved?.provider === next.id ? saved.keyId : null); setTest(null);
   };
   const runTest = async () => {
     setTest(null);
     setTesting(true);
     try {
-      setTest(await post(`/api/admin/projects/${keyId}/label-ai/test`, { provider: provider.id, model, apiKey }) as TestResult);
+      setTest(await post(`/api/admin/projects/${keyId}/label-ai/test`, { provider: provider.id, model, keyId: aiKeyId }) as TestResult);
     } catch (err) {
       setTest({ ok: false, ms: 0, error: (err as Error).message });
     } finally {
@@ -123,8 +123,8 @@ function LabelAiPanel({ keyId, labels, initial, progress, onSaved }: { keyId: st
   const save = async () => {
     setSaving(true);
     try {
-      const next = (await post(`/api/admin/projects/${keyId}/label-ai`, { provider: provider.id, model, apiKey, prompt: edited, startFrom, enabled: saved ? enabled : true }, "PUT") as LabelAiState).saved!;
-      setSaved(next); setEnabled(next.enabled); setModel(next.model); setEdited(next.prompt); setApiKey("");
+      const next = (await post(`/api/admin/projects/${keyId}/label-ai`, { provider: provider.id, model, keyId: aiKeyId, prompt: edited, startFrom, enabled: saved ? enabled : true }, "PUT") as LabelAiState).saved!;
+      setSaved(next); setEnabled(next.enabled); setModel(next.model); setEdited(next.prompt); setAiKeyId(next.keyId);
       onSaved?.();
       notifications.show({ color: "teal", message: "Pengaturan AI label disimpan" });
     } catch (err) {
@@ -137,32 +137,29 @@ function LabelAiPanel({ keyId, labels, initial, progress, onSaved }: { keyId: st
   const reset = () => {
     if (!saved) return;
     const stored = labelAiProvider(saved.provider);
-    setProvider(stored.webSearch ? stored : LABEL_AI_PROVIDERS[0]); setModel(saved.model); setApiKey(""); setTest(null);
+    setProvider(stored.webSearch ? stored : LABEL_AI_PROVIDERS[0]); setModel(saved.model); setAiKeyId(saved.keyId); setTest(null);
     setEdited(saved.prompt == null ? null : syncLabelList(saved.prompt, labels)); setStartFrom(saved.startFrom);
   };
-  const dirty = !!saved && (provider.id !== saved.provider || model.trim() !== saved.model || !!apiKey || edited !== saved.prompt || startFrom !== saved.startFrom);
-  const problem = keyProblem ?? (!apiKey && !storedHint ? "Isi API key penyedia AI" : model.trim().length < 2 ? "Isi model AI" : null);
+  const dirty = !!saved && (provider.id !== saved.provider || model.trim() !== saved.model || aiKeyId !== saved.keyId || edited !== saved.prompt || startFrom !== saved.startFrom);
+  const problem = !aiKeyId && !storedHint ? "Pilih API key penyedia AI" : model.trim().length < 2 ? "Isi model AI" : null;
 
   return (
     <>
       <LabelAiStatus keyId={keyId} saved={saved} progress={progress} labels={labels.length} openedAt={openedAt}
         onSaved={(next) => { setSaved(next); setEnabled(next.enabled); onSaved?.(); }} />
 
-      <AiBlock n={1} icon={IconRobot} title="Penyedia AI" description="Model yang memilih label, khusus proyek ini (DeepSeek atau Grok). API key disimpan terenkripsi.">
+      <AiBlock n={1} icon={IconRobot} title="Penyedia AI" description="Model yang memilih label, khusus proyek ini (DeepSeek atau Grok). Key dipilih dari daftar di halaman AI.">
         <div className={ai.presets}>
           {LABEL_AI_PROVIDERS.map((p) => (
             <button key={p.id} type="button" disabled={busy || !p.webSearch} title={p.webSearch ? undefined : "Belum tersedia: pencarian sumbernya belum dibuat"} aria-pressed={p.id === provider.id} data-active={p.id === provider.id || undefined} onClick={() => pickProvider(p)}>{p.label}{p.webSearch ? "" : " · belum tersedia"}</button>
           ))}
         </div>
         <div className={ai.row}>
+          <KeyPicker classNames={inputs} value={aiKeyId} storedHint={storedHint} disabled={busy}
+            accepts={(k) => keyServes(k, { kind: "openai_compatible", baseUrl: provider.baseUrl })}
+            defaultAccepts={(k) => keyServes(k, { kind: "openai_compatible", baseUrl: provider.baseUrl })} onChange={(k) => { setAiKeyId(k.id); setTest(null); }} />
           <TextInput classNames={inputs} label="Model" value={model} disabled={busy} onChange={(e) => { setModel(e.currentTarget.value); setTest(null); }} placeholder={provider.model} description={`Nama model sesuai dokumentasi ${provider.vendor}`} />
-          <TextInput classNames={inputs} label="Base URL" value={provider.baseUrl} readOnly description="Terkunci" />
         </div>
-        <PasswordInput classNames={{ ...inputs, innerInput: ai.innerInput }} label="API key penyedia AI" value={apiKey} disabled={busy}
-          onChange={(e) => { setApiKey(e.currentTarget.value); setTest(null); }} placeholder={storedHint ? `Tersimpan ••••${storedHint} — kosongkan bila tidak diganti` : `Tempel API key ${provider.vendor}`}
-          description="Disimpan terenkripsi, khusus proyek ini." leftSection={<IconShieldLock size={15} />} error={keyProblem}
-          // Not a login field: stop browsers and password managers from filling in the admin password.
-          autoComplete="new-password" name="ai-label-api-key" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" />
         <div className={ai.testRow}>
           <Button size="sm" onDark variant="secondary" icon={IconPlayerPlay} onClick={runTest} loading={testing}
             disabled={!ready || saving}>{testing ? "Menguji…" : "Uji koneksi"}</Button>

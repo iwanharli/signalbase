@@ -2,12 +2,14 @@
 // Pengaturan AI (admins): the platform AI provider behind Ringkasan AI, its daily schedule, token prices and a monthly
 // cap, plus the cost history of every call.
 import { useEffect, useState } from "react";
-import { NumberInput, PasswordInput, Skeleton, Switch, TextInput } from "@mantine/core";
+import { NumberInput, Skeleton, Switch, TextInput } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconAlertTriangle, IconCheck, IconChevronLeft, IconChevronRight, IconCoin, IconPlugConnected, IconSparkles, IconWallet } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import "dayjs/locale/id";
-import { apiKeyProblem } from "@/lib/ai/classifier";
+import { keyServes, normalBaseUrl } from "@/lib/ai/keys";
+import { KeyPicker } from "../aiKeys/KeyPicker";
+import { AiKeys } from "../aiKeys/AiKeys";
 import { AI_SUMMARY_PROVIDERS, rupiah, type AiSettingInput, type AiSettingView, type UsageResponse } from "@/lib/ai/summary";
 import { api, post } from "@/lib/api-client";
 import { formatNumber } from "@/lib/media/labels";
@@ -23,7 +25,7 @@ export const money = (n: number, currency: string) => `${currency} ${n.toLocaleS
 const PURPOSE_LABEL: Record<string, string> = { summary: "Ringkasan", report: "Laporan", test: "Uji koneksi" };
 
 function toForm(v: Omit<AiSettingView, "updatedAt" | "updatedBy">): AiSettingInput {
-  return { ...v, provider: { kind: v.provider.kind, baseUrl: v.provider.baseUrl, model: v.provider.model, apiKey: "" } };
+  return { ...v, provider: { kind: v.provider.kind, baseUrl: v.provider.baseUrl, model: v.provider.model, apiKey: "", keyId: v.provider.keyId } };
 }
 
 export function AiSettings() {
@@ -42,7 +44,7 @@ export function AiSettings() {
   const stored = settings.data?.setting ?? null;
   const set = <K extends keyof AiSettingInput>(k: K, v: AiSettingInput[K]) => setForm((f) => f && { ...f, [k]: v });
   const setProvider = (p: Partial<AiSettingInput["provider"]>) => setForm((f) => f && { ...f, provider: { ...f.provider, ...p } });
-  const keyProblem = form?.provider.apiKey ? apiKeyProblem(form.provider.kind, form.provider.baseUrl, form.provider.apiKey) : null;
+  const customPreset = !!form && form.provider.kind === "openai_compatible" && !AI_SUMMARY_PROVIDERS.some((q) => q.baseUrl && q.baseUrl === normalBaseUrl(form.provider.baseUrl));
 
   const save = async () => {
     if (!form) return;
@@ -50,7 +52,6 @@ export function AiSettings() {
     try {
       await api("/api/admin/ai-settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
       notifications.show({ color: "teal", message: "Pengaturan AI disimpan." });
-      setForm((f) => f && { ...f, provider: { ...f.provider, apiKey: "" } });
       await settings.reload();
     } catch (e) {
       notifications.show({ color: "red", message: (e as Error).message });
@@ -79,7 +80,7 @@ export function AiSettings() {
         <div className={c.heroText}>
           <span className={c.badge}><IconSparkles size={13} />Platform AI</span>
           <h1>Pengaturan <em>AI</em></h1>
-          <p>Penyedia AI yang menulis Ringkasan AI setiap hari untuk seluruh bank data dan tiap proyek. Setiap panggilan dicatat beserta token dan perkiraan biayanya.</p>
+          <p>Semua API key AI (milik Signalbase dan milik instansi) di satu daftar, plus penyedia Ringkasan AI harian. Setiap panggilan Ringkasan dicatat beserta token dan perkiraan biayanya.</p>
         </div>
         <div className={c.stats}>
           <div><b>{u ? money(u.month.cost, cur) : "—"}</b><span>Biaya bulan ini{u && rupiah(u.month.cost, cur, u.usdToIdr) ? ` · ${rupiah(u.month.cost, cur, u.usdToIdr)}` : ""}</span></div>
@@ -88,33 +89,32 @@ export function AiSettings() {
         </div>
       </header>
 
+      <AiKeys />
+
       <div className={c.grid}>
         <section className={c.card}>
           <header className={c.cardHead}>
-            <div><h3>Penyedia & jadwal</h3><p>{stored ? <>Disimpan {dayjs(stored.updatedAt).locale("id").format("D MMM YYYY HH.mm")}{stored.updatedBy ? ` oleh ${stored.updatedBy}` : ""}</> : "Belum diatur"}</p></div>
+            <div><h3>Ringkasan AI: penyedia & jadwal</h3><p>{stored ? <>Disimpan {dayjs(stored.updatedAt).locale("id").format("D MMM YYYY HH.mm")}{stored.updatedBy ? ` oleh ${stored.updatedBy}` : ""}</> : "Belum diatur"}</p></div>
             {stored ? <StatusPill tone={stored.summaryEnabled ? "success" : "neutral"}>{stored.summaryEnabled ? "Aktif" : "Mati"}</StatusPill> : <StatusPill tone="warning">Belum diatur</StatusPill>}
           </header>
 
           {!form ? <Skeleton h={420} radius="lg" /> : <>
             <div className={c.presets} role="group" aria-label="Pilih penyedia">
               {AI_SUMMARY_PROVIDERS.map((p) => {
-                const active = form.provider.kind === p.kind && (p.kind === "anthropic" || form.provider.baseUrl.replace(/\/+$/, "") === p.baseUrl || (p.id === "custom" && !AI_SUMMARY_PROVIDERS.some((q) => q.baseUrl && q.baseUrl === form.provider.baseUrl.replace(/\/+$/, ""))));
+                const active = p.id === "custom" ? customPreset : keyServes(p, form.provider);
                 return (
                   <button key={p.id} type="button" data-active={active || undefined}
-                    onClick={() => setProvider({ kind: p.kind, baseUrl: p.baseUrl, model: p.model || form.provider.model })}>{p.label}</button>
+                    onClick={() => { if (!active) setProvider({ kind: p.kind, baseUrl: p.baseUrl, model: p.model || form.provider.model, keyId: null }); }}>{p.label}</button>
                 );
               })}
             </div>
 
             <div className={c.fields}>
-              {form.provider.kind === "openai_compatible" && (
-                <TextInput label="Base URL" value={form.provider.baseUrl} onChange={(e) => setProvider({ baseUrl: e.currentTarget.value })} placeholder="https://api.deepseek.com" />
-              )}
+              <KeyPicker value={form.provider.keyId} storedHint={stored?.provider.keyId ? null : stored?.provider.apiKeyHint}
+                accepts={(k) => (customPreset ? k.kind === "openai_compatible" && !AI_SUMMARY_PROVIDERS.some((q) => q.baseUrl && q.baseUrl === k.baseUrl) : keyServes(k, form.provider))}
+                onChange={(k) => setProvider({ keyId: k.id, baseUrl: k.baseUrl ?? "" })} />
               <TextInput label="Model" value={form.provider.model} onChange={(e) => setProvider({ model: e.currentTarget.value })}
                 description={form.provider.baseUrl.includes("deepseek") ? "deepseek-flash (hemat) atau deepseek-v4-pro (lebih tajam, ±4× harga)" : undefined} />
-              <PasswordInput label="API key" value={form.provider.apiKey} onChange={(e) => setProvider({ apiKey: e.currentTarget.value })} autoComplete="new-password"
-                placeholder={stored?.provider.apiKeyHint ? `Tersimpan ••••${stored.provider.apiKeyHint} — kosongkan untuk tetap memakai` : "sk-…"}
-                error={keyProblem} description="Disimpan terenkripsi di database dan tidak pernah dikirim ke browser." />
             </div>
 
             <div className={c.divider} />
@@ -151,8 +151,8 @@ export function AiSettings() {
             )}
 
             <div className={c.actions}>
-              <Button variant="secondary" icon={IconPlugConnected} onClick={runTest} loading={testing} disabled={!!keyProblem}>Uji koneksi</Button>
-              <Button variant="primary" icon={IconCheck} onClick={save} loading={saving} disabled={!!keyProblem}>Simpan pengaturan</Button>
+              <Button variant="secondary" icon={IconPlugConnected} onClick={runTest} loading={testing}>Uji koneksi</Button>
+              <Button variant="primary" icon={IconCheck} onClick={save} loading={saving}>Simpan pengaturan</Button>
             </div>
           </>}
         </section>

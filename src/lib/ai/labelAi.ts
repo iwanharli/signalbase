@@ -17,6 +17,8 @@ const providerFields = {
   model: z.string().trim().min(2, "Model wajib diisi").max(100),
   /** Empty keeps (or tests) the stored key of the same provider. */
   apiKey: z.string().trim().max(400).default(""),
+  /** A key from the list on /ai, used instead of `apiKey`. */
+  keyId: z.string().uuid().nullable().default(null),
 };
 const keyLooksRight = (v: { provider: string; apiKey: string }) => !v.apiKey || !apiKeyProblem("openai_compatible", labelAiProvider(v.provider).baseUrl, v.apiKey);
 const KEY_MESSAGE = { message: "API key penyedia AI tidak terlihat seperti API key", path: ["apiKey"] };
@@ -34,7 +36,7 @@ export const labelAiSchema = z.object({
 export type LabelAiInput = z.infer<typeof labelAiSchema>;
 
 /** Saved settings as the panel receives them: never the key itself. */
-export type LabelAiSaved = { provider: LabelAiProviderId; model: string; apiKeyHint: string; prompt: string | null; startFrom: string | null; enabled: boolean; updatedBy: string; updatedAt: string };
+export type LabelAiSaved = { provider: LabelAiProviderId; model: string; apiKeyHint: string; keyId: string | null; prompt: string | null; startFrom: string | null; enabled: boolean; updatedBy: string; updatedAt: string };
 /** What the label worker has done for the project. */
 export type LabelAiProgress = { processed: number; failed: number; todayCount: number; lastError: string | null; lastRunAt: string | null; inputTokens: number; outputTokens: number };
 export type LabelAiState = { saved: LabelAiSaved | null; progress?: LabelAiProgress | null };

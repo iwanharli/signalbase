@@ -80,12 +80,14 @@ model Classifier {
   providerModel    String
   providerKeyEnc   String // AES-256-GCM, see lib/server/secrets.ts
   providerKeyHint  String // last 4 characters, for display only
+  providerKeyId    String? // the AiKey picked on /ai; the two fields above are its copy (null: typed in before the key list)
   // Optional fallback, used for a batch only when the main provider fails (5xx, empty reply, timeout).
   fallbackKind     String?
   fallbackBaseUrl  String?
   fallbackModel    String?
   fallbackKeyEnc   String?
   fallbackKeyHint  String?
+  fallbackKeyId    String?
   enabled          Boolean   @default(true)
   prompt           String
   categories       Json // [{ code, label, description }]
@@ -205,6 +207,22 @@ model Invoice {
   @@index([status, createdAt])
 }
 
+// AI provider keys Signalbase holds, managed on /ai. Categorisation, AI labelling and Ringkasan AI pick one; each keeps a
+// copy of the encrypted key (the workers read the copy), refreshed when the key is replaced here.
+model AiKey {
+  id        String   @id @default(uuid())
+  name      String
+  kind      String // "anthropic" | "openai_compatible"
+  baseUrl   String? // openai_compatible only, without a trailing slash
+  keyEnc    String // AES-256-GCM, see lib/server/secrets.ts
+  keyHint   String // last 4 characters, for display only
+  owner     String   @default("own") // "signalbase" (paid by Signalbase) | "own" (an institution's own key)
+  isDefault Boolean  @default(false) // the Signalbase key new project settings start with (at most one)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+}
+
 // Platform AI settings (one row, id "global"): the provider behind Ringkasan AI, its schedule, and token prices for cost tracking.
 model AiSetting {
   id               String   @id @default("global")
@@ -213,6 +231,7 @@ model AiSetting {
   providerModel    String
   providerKeyEnc   String // AES-256-GCM, see lib/server/secrets.ts
   providerKeyHint  String // last 4 characters, for display only
+  aiKeyId          String? // the AiKey picked on /ai; providerKeyEnc/providerKeyHint are its copy
   summaryEnabled   Boolean  @default(true)
   summaryHour      Int      @default(6) // Jakarta hour the daily summaries are written
   includeProjects  Boolean  @default(true) // also one summary per active project, not only the whole bank
@@ -329,6 +348,7 @@ model LabelAi {
   model       String
   keyEnc      String // AES-256-GCM, see lib/server/secrets.ts
   keyHint     String // last 4 characters, for display only
+  aiKeyId     String? // the AiKey picked on /ai; keyEnc/keyHint are its copy
   prompt      String? // null = the default built from the project's labels
   startFrom   DateTime? // oldest publish time to label; null = the whole scope
   updatedBy   String
@@ -601,7 +621,7 @@ model ProjectMatch {
 /// Progress of ProjectMatch per project and media type. Ids are the source table's `id` (insert order).
 model ProjectMatchState {
   projectId    String
-  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   type         String
   /// The keywords the matches were made with (sha1 of the full-text query); different = start over.
   keywordsHash String
@@ -612,11 +632,11 @@ model ProjectMatchState {
   /// Backfill cursor, going down to floorId.
   lowId        BigInt
   floorId      BigInt
-  ready        Boolean  @default(false)
+  ready        Boolean   @default(false)
   /// Before `ready`: every item from this day on is matched already (the backfill walks back from the newest items), so
   /// recent ranges use the stored matches while the backfill goes on.
   readyFrom    DateTime?
-  updatedAt    DateTime @updatedAt
+  updatedAt    DateTime  @updatedAt
 
   @@id([projectId, type])
 }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { classifierInputSchema, providerLabel } from "@/lib/ai/classifier";
 import { keyScopeSchema, parseKeyScope } from "@/lib/media/keyScope";
 import { saveClassifier } from "@/lib/server/ai/admin";
+import { AiKeyError, findKey } from "@/lib/server/ai/keys";
 import { createKey } from "@/lib/server/apiKey";
 import { adminRoute, visibleKeys } from "@/lib/server/auth";
 import { aiPlanProblem, providerNotAllowed } from "@/lib/server/ai/providerPolicy";
@@ -62,6 +63,16 @@ export const POST = adminRoute(async (req: Request, _ctx, username, user) => {
   if (planProblem) return NextResponse.json({ error: planProblem }, { status: 403 });
   if (parsed.data.classifier && parsed.data.classifier.provider.kind !== "signalbase" && !parsed.data.classifier.provider.apiKey) {
     return NextResponse.json({ error: "Kategorisasi AI: API key penyedia AI wajib diisi" }, { status: 400 });
+  }
+  // A picked AI key is checked before the project exists, so a wrong one cannot leave a project without its AI.
+  const ai = parsed.data.classifier;
+  for (const p of ai ? [ai.provider, ai.fallback] : []) {
+    if (p?.keyId && p.kind !== "signalbase") {
+      try { await findKey(p.keyId, p); } catch (e) {
+        if (e instanceof AiKeyError) return NextResponse.json({ error: `Kategorisasi AI: ${e.message}` }, { status: 400 });
+        throw e;
+      }
+    }
   }
   const { id, name, prefix, key } = await createKey(parsed.data.name, scope, username);
   if (parsed.data.classifier) await saveClassifier(id, parsed.data.classifier);

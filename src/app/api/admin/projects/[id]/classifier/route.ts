@@ -5,6 +5,7 @@ import { MissingProviderKeyError, publicClassifier, saveClassifier, validationEr
 import { adminRoute } from "@/lib/server/auth";
 import { aiPlanProblem, providerNotAllowed } from "@/lib/server/ai/providerPolicy";
 import { prisma } from "@/lib/server/db";
+import { AiKeyError } from "@/lib/server/ai/keys";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -41,7 +42,7 @@ export const PUT = adminRoute(async (req: Request, { params }: Context, _usernam
   try {
     return NextResponse.json(publicClassifier(await saveClassifier(id, parsed.data)));
   } catch (error) {
-    if (error instanceof MissingProviderKeyError) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error instanceof MissingProviderKeyError || error instanceof AiKeyError) return NextResponse.json({ error: error.message }, { status: 400 });
     throw error;
   }
 });

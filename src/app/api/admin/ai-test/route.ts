@@ -10,6 +10,7 @@ import { NOT_CONFIGURED, platformProvider } from "@/lib/server/ai/platform";
 import { accountPlan } from "@/lib/server/plan";
 import { prisma } from "@/lib/server/db";
 import { encryptSecret } from "@/lib/server/secrets";
+import { AiKeyError, findKey } from "@/lib/server/ai/keys";
 
 const testSchema = z.object({
   provider: providerSchema,
@@ -35,7 +36,15 @@ export const POST = adminRoute(async (req: Request, _ctx, _username, user) => {
     return testProvider(platform);
   }
   let config: ProviderConfig;
-  if (provider.apiKey) {
+  const baseUrl = provider.kind === "openai_compatible" ? provider.baseUrl : null;
+  if (provider.keyId) {
+    try {
+      config = { kind: provider.kind, baseUrl, model: provider.model, apiKeyEnc: (await findKey(provider.keyId, provider)).keyEnc };
+    } catch (e) {
+      if (e instanceof AiKeyError) return NextResponse.json({ ok: false, ms: 0, error: e.message });
+      throw e;
+    }
+  } else if (provider.apiKey) {
     config = { kind: provider.kind, baseUrl: provider.kind === "openai_compatible" ? provider.baseUrl : null, model: provider.model, apiKeyEnc: encryptSecret(provider.apiKey) };
   } else {
     const stored = projectId && (await keyAccess(user, projectId)) === "full" ? await prisma.classifier.findUnique({ where: { projectId } }) : null;

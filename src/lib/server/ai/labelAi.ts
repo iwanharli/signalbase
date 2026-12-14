@@ -6,6 +6,7 @@ import { prisma } from "../db";
 import { encryptSecret, secretHint } from "../secrets";
 import type { ProviderConfig } from "./providers";
 import { aiPlanProblem } from "./providerPolicy";
+import { AiKeyError, findKey } from "./keys";
 
 export class LabelAiError extends Error {}
 
@@ -21,7 +22,7 @@ export async function labelAiPlanProblem(user: PanelUser, model: string) {
 }
 
 export const publicLabelAi = (row: LabelAi): LabelAiSaved => ({
-  provider: row.provider as LabelAiProviderId, model: row.model, apiKeyHint: row.keyHint, prompt: row.prompt,
+  provider: row.provider as LabelAiProviderId, model: row.model, apiKeyHint: row.keyHint, keyId: row.aiKeyId, prompt: row.prompt,
   startFrom: row.startFrom?.toISOString() ?? null, enabled: row.enabled,
   updatedBy: row.updatedBy, updatedAt: row.savedAt.toISOString(),
 });
@@ -30,6 +31,20 @@ export const publicLabelAi = (row: LabelAi): LabelAiSaved => ({
 export function storedKeyFor(row: Pick<LabelAi, "provider" | "keyEnc"> | null, provider: string) {
   if (row?.provider === provider) return row.keyEnc;
   throw new LabelAiError(row ? "Ganti penyedia: isi API key penyedia yang baru" : "Isi API key penyedia AI dulu");
+}
+
+/** The encrypted key a test or save uses: the listed one, the typed one, or the stored one of the same provider. */
+export async function labelAiKey(input: { provider: string; apiKey: string; keyId: string | null }, row: Pick<LabelAi, "provider" | "keyEnc"> | null) {
+  if (input.keyId) {
+    try {
+      const key = await findKey(input.keyId, { kind: "openai_compatible", baseUrl: labelAiProvider(input.provider).baseUrl });
+      return { keyEnc: key.keyEnc, keyHint: key.keyHint, aiKeyId: key.id };
+    } catch (e) {
+      throw e instanceof AiKeyError ? new LabelAiError(e.message) : e;
+    }
+  }
+  if (input.apiKey) return { keyEnc: encryptSecret(input.apiKey), keyHint: secretHint(input.apiKey), aiKeyId: null };
+  return { keyEnc: storedKeyFor(row, input.provider), keyHint: null, aiKeyId: undefined };
 }
 
 export function labelAiConfig(provider: string, model: string, apiKeyEnc: string): ProviderConfig {
@@ -43,8 +58,9 @@ export async function saveLabelAi(projectId: string, input: LabelAiInput, userna
     // A save is a person acting on whatever stopped the worker: try again right away.
     lastError: null, errorStreak: 0, retryAfter: null,
   };
-  if (input.apiKey) {
-    const key = { keyEnc: encryptSecret(input.apiKey), keyHint: secretHint(input.apiKey) };
+  if (input.apiKey || input.keyId) {
+    const { keyEnc, keyHint, aiKeyId } = await labelAiKey(input, null);
+    const key = { keyEnc, keyHint: keyHint!, aiKeyId };
     return prisma.labelAi.upsert({ where: { projectId }, create: { projectId, ...data, ...key }, update: { ...data, ...key } });
   }
   storedKeyFor(await prisma.labelAi.findUnique({ where: { projectId } }), input.provider);

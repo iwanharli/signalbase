@@ -10,6 +10,7 @@ import { completeJson, providerErrorMessage, type CallUsage, type ProviderConfig
 import { buildInput, SYSTEM_PROMPT, type PreviousSummary } from "./summaryInput";
 import { withImageCodes } from "../media/textSignals";
 import { pausedProjects } from "../projectAccess";
+import { findKey } from "./keys";
 import { wellFormed } from "@/lib/ai/clip";
 
 export const BANK_SCOPE = "bank";
@@ -38,7 +39,7 @@ export const requestExtras = (baseUrl: string | null | undefined): Record<string
   /(^|\.)deepseek\.com$/i.test((() => { try { return new URL(baseUrl ?? "").hostname; } catch { return ""; } })()) ? { thinking: { type: "disabled" } } : {};
 
 export const settingView = (s: AiSetting): AiSettingView => ({
-  provider: { kind: s.providerKind === "anthropic" ? "anthropic" : "openai_compatible", baseUrl: s.providerBaseUrl ?? "", model: s.providerModel, apiKeyHint: s.providerKeyHint },
+  provider: { kind: s.providerKind === "anthropic" ? "anthropic" : "openai_compatible", baseUrl: s.providerBaseUrl ?? "", model: s.providerModel, apiKeyHint: s.providerKeyHint, keyId: s.aiKeyId },
   summaryEnabled: s.summaryEnabled, summaryHour: s.summaryHour, includeProjects: s.includeProjects, monthlyBudget: s.monthlyBudget,
   priceInput: s.priceInput, priceCachedInput: s.priceCachedInput, priceOutput: s.priceOutput, currency: s.currency,
   updatedAt: s.updatedAt.toISOString(), updatedBy: s.updatedBy,
@@ -46,20 +47,30 @@ export const settingView = (s: AiSetting): AiSettingView => ({
 
 export class MissingKeyError extends Error { constructor() { super("API key penyedia AI wajib diisi"); } }
 
+/** The key a provider input names: a listed one (linked) or a typed one; null keeps the stored one. */
+export async function settingKey(p: AiSettingInput["provider"]) {
+  if (p.keyId) {
+    const key = await findKey(p.keyId, p);
+    return { providerKeyEnc: key.keyEnc, providerKeyHint: key.keyHint, aiKeyId: key.id };
+  }
+  return p.apiKey ? { providerKeyEnc: encryptSecret(p.apiKey), providerKeyHint: secretHint(p.apiKey), aiKeyId: null } : null;
+}
+
 /** Saves the settings. An empty API key keeps the stored one (required the first time). */
 export async function saveSetting(input: AiSettingInput, username: string) {
   const existing = await getSetting();
   const p = input.provider;
-  if (!p.apiKey && !existing?.providerKeyEnc) throw new MissingKeyError();
+  const key = await settingKey(p);
+  if (!key && !existing?.providerKeyEnc) throw new MissingKeyError();
   const data = {
     providerKind: p.kind, providerBaseUrl: p.kind === "openai_compatible" ? p.baseUrl || null : null, providerModel: p.model,
-    ...(p.apiKey ? { providerKeyEnc: encryptSecret(p.apiKey), providerKeyHint: secretHint(p.apiKey) } : {}),
+    ...key,
     summaryEnabled: input.summaryEnabled, summaryHour: input.summaryHour, includeProjects: input.includeProjects, monthlyBudget: input.monthlyBudget,
     priceInput: input.priceInput, priceCachedInput: input.priceCachedInput, priceOutput: input.priceOutput, currency: input.currency, updatedBy: username,
   };
   return prisma.aiSetting.upsert({
     where: { id: "global" },
-    create: { id: "global", ...data, providerKeyEnc: data.providerKeyEnc ?? "", providerKeyHint: data.providerKeyHint ?? "" },
+    create: { id: "global", ...data, providerKeyEnc: key?.providerKeyEnc ?? "", providerKeyHint: key?.providerKeyHint ?? "" },
     update: data,
   });
 }

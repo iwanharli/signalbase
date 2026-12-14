@@ -7,6 +7,7 @@ import { prisma } from "../db";
 import { encryptSecret, secretHint } from "../secrets";
 import type { ProviderConfig } from "./providers";
 import { platformProvider } from "./platform";
+import { findKey } from "./keys";
 import { Prisma } from "@prisma/client";
 import { MEDIA_TYPES } from "@/lib/media/types";
 import { categoriesForType } from "@/lib/ai/classifier";
@@ -14,8 +15,8 @@ import { categoriesForType } from "@/lib/ai/classifier";
 /** A classifier as the panel sees it: the provider key itself is never returned, only its last four characters. */
 export const publicClassifier = (c: Classifier) => ({
   projectId: c.projectId,
-  provider: { kind: c.providerKind, baseUrl: c.providerBaseUrl, model: c.providerModel, apiKeyHint: c.providerKeyHint },
-  fallback: c.fallbackKind ? { kind: c.fallbackKind, baseUrl: c.fallbackBaseUrl, model: c.fallbackModel, apiKeyHint: c.fallbackKeyHint } : null,
+  provider: { kind: c.providerKind, baseUrl: c.providerBaseUrl, model: c.providerModel, apiKeyHint: c.providerKeyHint, keyId: c.providerKeyId },
+  fallback: c.fallbackKind ? { kind: c.fallbackKind, baseUrl: c.fallbackBaseUrl, model: c.fallbackModel, apiKeyHint: c.fallbackKeyHint, keyId: c.fallbackKeyId } : null,
   enabled: c.enabled, prompt: c.prompt, categories: c.categories, onlineCategories: c.onlineCategories, labelledOnly: c.labelledOnly, minBalance: c.minBalance, dailyBudget: c.dailyBudget, startFrom: c.startFrom,
   cursors: c.cursors, processed: c.processed, failed: c.failed, todayCount: c.todayCount, todayDate: c.todayDate,
   lastError: c.lastError, lastRunAt: c.lastRunAt, updatedAt: c.updatedAt,
@@ -38,6 +39,16 @@ export const fallbackConfig = (c: Pick<Classifier, "fallbackKind" | "fallbackBas
     ? { kind: c.fallbackKind as ProviderKind, baseUrl: c.fallbackBaseUrl, model: c.fallbackModel, apiKeyEnc: c.fallbackKeyEnc }
     : null;
 
+/** The key columns for a provider input: a listed key (linked), a typed one (unlinked until the list imports it), or
+ *  nothing (the stored key stays). */
+async function keyFields(p: ClassifierInput["provider"]) {
+  if (p.keyId) {
+    const key = await findKey(p.keyId, p);
+    return { id: key.id, enc: key.keyEnc, hint: key.keyHint };
+  }
+  return p.apiKey ? { id: null, enc: encryptSecret(p.apiKey), hint: secretHint(p.apiKey) } : null;
+}
+
 /**
  * Creates or updates a key's classifier. A new provider key replaces the stored one; an empty one keeps it.
  * Changing the prompt, categories, provider, or model restarts labelling from scratch.
@@ -45,7 +56,8 @@ export const fallbackConfig = (c: Pick<Classifier, "fallbackKind" | "fallbackBas
 export async function saveClassifier(projectId: string, input: ClassifierInput) {
   const existing = await prisma.classifier.findUnique({ where: { projectId } });
   const platform = input.provider.kind === "signalbase";
-  if (!existing && !input.provider.apiKey && !platform) throw new MissingProviderKeyError();
+  const primaryKey = platform ? null : await keyFields(input.provider);
+  if (!existing && !primaryKey && !platform) throw new MissingProviderKeyError();
 
   const provider = {
     providerKind: input.provider.kind,
@@ -53,18 +65,19 @@ export async function saveClassifier(projectId: string, input: ClassifierInput) 
     providerModel: input.provider.model,
     ...(platform
       // Signalbase AI keeps no user key; the platform's key lives in the server environment.
-      ? { providerKeyEnc: "", providerKeyHint: "" }
-      : input.provider.apiKey ? { providerKeyEnc: encryptSecret(input.provider.apiKey), providerKeyHint: secretHint(input.provider.apiKey) } : {}),
+      ? { providerKeyEnc: "", providerKeyHint: "", providerKeyId: null }
+      : primaryKey ? { providerKeyEnc: primaryKey.enc, providerKeyHint: primaryKey.hint, providerKeyId: primaryKey.id } : {}),
   };
-  if (!platform && existing?.providerKind === "signalbase" && !input.provider.apiKey) throw new MissingProviderKeyError();
+  if (!platform && existing?.providerKind === "signalbase" && !primaryKey) throw new MissingProviderKeyError();
   const fb = input.fallback;
-  if (fb && !fb.apiKey && !existing?.fallbackKeyEnc) throw new MissingProviderKeyError("API key penyedia cadangan wajib diisi");
+  const fallbackKey = fb ? await keyFields(fb) : null;
+  if (fb && !fallbackKey && !existing?.fallbackKeyEnc) throw new MissingProviderKeyError("API key penyedia cadangan wajib diisi");
   const fallback = fb
     ? {
         fallbackKind: fb.kind, fallbackBaseUrl: fb.kind === "openai_compatible" ? fb.baseUrl || null : null, fallbackModel: fb.model,
-        ...(fb.apiKey ? { fallbackKeyEnc: encryptSecret(fb.apiKey), fallbackKeyHint: secretHint(fb.apiKey) } : {}),
+        ...(fallbackKey ? { fallbackKeyEnc: fallbackKey.enc, fallbackKeyHint: fallbackKey.hint, fallbackKeyId: fallbackKey.id } : {}),
       }
-    : { fallbackKind: null, fallbackBaseUrl: null, fallbackModel: null, fallbackKeyEnc: null, fallbackKeyHint: null };
+    : { fallbackKind: null, fallbackBaseUrl: null, fallbackModel: null, fallbackKeyEnc: null, fallbackKeyHint: null, fallbackKeyId: null };
   const startFrom = input.startFrom ? new Date(input.startFrom) : null;
   const data = { ...provider, ...fallback, enabled: input.enabled, prompt: input.prompt, categories: input.categories, onlineCategories: input.onlineCategories ?? Prisma.DbNull, labelledOnly: input.labelledOnly,
     // Signalbase AI is paid by the platform, so the user's balance/budget guards do not apply.

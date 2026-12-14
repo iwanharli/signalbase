@@ -28,12 +28,14 @@ export function providerLabel(kind: string, baseUrl: string | null | undefined) 
 /** Grok, the only provider offered for AI labels. */
 export const XAI_BASE_URL = "https://api.x.ai/v1";
 
-/** The AI service a key uses. `apiKey` is required the first time; on later saves empty keeps the stored one. */
+/** The AI service a project uses. `keyId`: a key from the list on /ai (the panel's way). `apiKey`: one typed in (moved into
+ *  the list later); with neither, the stored key stays. */
 export const providerSchema = z.object({
   kind: z.enum(PROVIDER_KINDS),
   baseUrl: z.string().trim().url("Base URL tidak valid").max(300).or(z.literal("")).default(""),
   model: z.string().trim().min(2, "Model wajib diisi").max(100),
   apiKey: z.string().trim().max(400).default(""),
+  keyId: z.string().uuid().nullable().default(null),
 }).refine((p) => p.kind !== "openai_compatible" || !!p.baseUrl, { message: "Base URL wajib diisi", path: ["baseUrl"] })
   .refine((p) => !p.apiKey || !apiKeyProblem(p.kind, p.baseUrl, p.apiKey), { message: "API key penyedia AI tidak terlihat seperti API key", path: ["apiKey"] });
 

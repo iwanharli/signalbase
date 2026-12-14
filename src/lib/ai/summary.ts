@@ -117,6 +117,8 @@ export const aiSettingInputSchema = z.object({
     baseUrl: z.string().trim().url("Base URL tidak valid").max(300).or(z.literal("")).default(""),
     model: z.string().trim().min(2, "Model wajib diisi").max(100),
     apiKey: z.string().trim().max(400).default(""),
+    /** A key from the list on /ai, used instead of `apiKey`. */
+    keyId: z.string().uuid().nullable().default(null),
   }).refine((p) => p.kind !== "openai_compatible" || !!p.baseUrl, { message: "Base URL wajib diisi", path: ["baseUrl"] })
     .refine((p) => !p.apiKey || !apiKeyProblem(p.kind, p.baseUrl, p.apiKey), { message: "API key penyedia AI tidak terlihat seperti API key", path: ["apiKey"] }),
   summaryEnabled: z.boolean(),
@@ -132,7 +134,7 @@ export type AiSettingInput = z.infer<typeof aiSettingInputSchema>;
 
 /** The settings as the admin page sees them: the provider key itself is never returned. */
 export type AiSettingView = Omit<AiSettingInput, "provider"> & {
-  provider: { kind: "anthropic" | "openai_compatible"; baseUrl: string; model: string; apiKeyHint: string };
+  provider: { kind: "anthropic" | "openai_compatible"; baseUrl: string; model: string; apiKeyHint: string; keyId: string | null };
   updatedAt: string; updatedBy: string | null;
 };
 

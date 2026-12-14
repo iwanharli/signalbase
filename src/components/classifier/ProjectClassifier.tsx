@@ -24,7 +24,7 @@ import { Skeleton } from "@mantine/core";
 dayjs.extend(relativeTime);
 
 type Cursor = { newest?: { ts: string }; oldest?: { ts: string }; backfillDone?: boolean };
-type StoredProvider = { kind: ClassifierDraft["provider"]["kind"]; baseUrl: string | null; model: string; apiKeyHint: string };
+type StoredProvider = { kind: ClassifierDraft["provider"]["kind"]; baseUrl: string | null; model: string; apiKeyHint: string; keyId: string | null };
 type StoredFallback = StoredProvider | null;
 type ClassifierState = Omit<ClassifierDraft, "provider" | "fallback"> & {
   provider: StoredProvider; fallback: StoredFallback; cursors: Partial<Record<MediaType, Cursor>>;
@@ -180,8 +180,8 @@ const BLOCK_ORDER = ["provider", "instructions", "data", "cost"];
 /** The editor's draft for stored settings (API keys blank: an empty key keeps the stored one), or a new one. */
 function storedDraft(c: ClassifierState | null): ClassifierDraft {
   return c
-    ? { provider: { kind: c.provider.kind, baseUrl: c.provider.baseUrl ?? "", model: c.provider.model, apiKey: "" },
-        fallback: c.fallback ? { kind: c.fallback.kind, baseUrl: c.fallback.baseUrl ?? "", model: c.fallback.model, apiKey: "" } : null, enabled: c.enabled, prompt: c.prompt, categories: c.categories, onlineCategories: c.onlineCategories ?? null, labelledOnly: c.labelledOnly ?? false, minBalance: c.minBalance ?? null, dailyBudget: c.dailyBudget ?? null, startFrom: c.startFrom ?? null }
+    ? { provider: { kind: c.provider.kind, baseUrl: c.provider.baseUrl ?? "", model: c.provider.model, keyId: c.provider.keyId },
+        fallback: c.fallback ? { kind: c.fallback.kind, baseUrl: c.fallback.baseUrl ?? "", model: c.fallback.model, keyId: c.fallback.keyId } : null, enabled: c.enabled, prompt: c.prompt, categories: c.categories, onlineCategories: c.onlineCategories ?? null, labelledOnly: c.labelledOnly ?? false, minBalance: c.minBalance ?? null, dailyBudget: c.dailyBudget ?? null, startFrom: c.startFrom ?? null }
     : emptyDraft();
 }
 
@@ -273,7 +273,7 @@ export function ProjectClassifier({ keyId, onSaved }: { keyId: string; onSaved?:
     setBusy(true);
     try {
       await post(`/api/admin/projects/${keyId}/classifier`, next, "PUT");
-      setDraft({ ...next, provider: { ...next.provider, apiKey: "" }, fallback: next.fallback && { ...next.fallback, apiKey: "" } });
+      setDraft(next);
       const title = stored ? "Pengaturan disimpan" : "Kategorisasi AI diaktifkan";
       const id = notifications.show({ color: "teal", title, message: "Menghitung data yang akan dikategorikan…", loading: true, autoClose: false });
       api<Estimate>(estimateUrl(keyId, next.startFrom))
@@ -311,9 +311,9 @@ export function ProjectClassifier({ keyId, onSaved }: { keyId: string; onSaved?:
   const types = key?.scope.types.length ? key.scope.types : [...MEDIA_TYPES];
 
   const results = data.data?.counts.reduce((sum, c) => sum + c.n, 0) ?? 0;
-  // Unsaved: anything but the on/off switch differs from what is stored, or a new API key was typed.
-  const comparable = (d: ClassifierDraft | null) => d && JSON.stringify({ ...d, enabled: null, labelledOnly: null, provider: { ...d.provider, apiKey: "" }, fallback: d.fallback && { ...d.fallback, apiKey: "" } });
-  const dirty = !!draft && !!state && (comparable(draft) !== comparable(storedDraft(state)) || !!draft.provider.apiKey || !!draft.fallback?.apiKey);
+  // Unsaved: anything but the on/off switches differs from what is stored (a picked key included).
+  const comparable = (d: ClassifierDraft | null) => d && JSON.stringify({ ...d, enabled: null, labelledOnly: null });
+  const dirty = !!draft && !!state && comparable(draft) !== comparable(storedDraft(state));
 
   return (
     <div className={classes.page}>
