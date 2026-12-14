@@ -31,7 +31,7 @@ const cache = sharedCache<TypeStats>("overview", { ttlMs: 60_000, maxEntries: 10
 
 /**
  * Stats for one media type: the whole bank when `scope` is undefined, else one key's view. null when the key excludes the type.
- * `days` (Command Center) sets both the volume window and the mood window; without it: 14 days of volume, 7 days of moods.
+ * `days` (executive report) sets both the volume window and the mood window; without it: 14 days of volume, 7 days of moods.
  */
 export function typeStats(type: MediaType, scope?: KeyScope, days?: number): Promise<TypeStats> | null {
   if (scope && !allowsType(scope, type)) return null;

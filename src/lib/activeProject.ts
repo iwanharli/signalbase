@@ -8,7 +8,7 @@ export const PROJECT_COOKIE = "sb_project";
 export const isProjectId = (value: string | null | undefined): value is string => !!value && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 /** Data pages that show either the whole bank (this path) or one project (/projects/<id> + this path). */
-const PROJECT_PAGES = ["/dashboard", "/media/social", "/media/online", "/issues/media-online", "/issues/media-social", "/analysis/sna", "/analysis/ontology", "/analysis/media", "/command-center"];
+const PROJECT_PAGES = ["/dashboard", "/media/social", "/media/online", "/issues/media-online", "/issues/media-social", "/analysis/sna", "/analysis/ontology", "/analysis/media"];
 export const isProjectPage = (page: string) => PROJECT_PAGES.includes(page);
 
 /** "/projects/<id>/issues/media-online" → { id, page: "/issues/media-online" }; "/projects/<id>" → page "/dashboard"; other paths → id null. */

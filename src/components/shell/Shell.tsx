@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Avatar, Menu, Tooltip, UnstyledButton, useComputedColorScheme, useMantineColorScheme } from "@mantine/core";
-import { IconBook2, IconChevronDown, IconMoon, IconSun, IconChartDonut, IconChartDots3, IconFlame, IconHierarchy2, IconKey, IconLayoutDashboard, IconLogout, IconMenu2, IconMessages, IconBellRinging, IconSparkles, IconFileDescription, IconUsers, IconWorldWww, IconX, IconPhotoScan } from "@tabler/icons-react";
+import { IconBook2, IconChevronDown, IconMoon, IconSun, IconChartDots3, IconFlame, IconHierarchy2, IconKey, IconLayoutDashboard, IconLogout, IconMenu2, IconMessages, IconBellRinging, IconSparkles, IconFileDescription, IconUsers, IconWorldWww, IconX, IconPhotoScan } from "@tabler/icons-react";
 import { DEFAULT_ISSUE_TOPIC } from "@/lib/issues";
 import type { Role } from "@/lib/session";
 import { LogoMark } from "../Logo";
@@ -40,7 +40,6 @@ const NAV: NavItem[] = [
 ];
 /** Secondary pages: icon buttons on the right (inMenu: only in the account menu). */
 const TOOLS = [
-  { href: "/command-center", label: "Command Center", icon: IconChartDonut },
   { href: "/docs", label: "Dokumentasi", icon: IconBook2, inMenu: true },
   { href: "/users", label: "Pengguna", icon: IconUsers, adminOnly: true },
   { href: "/ai", label: "Pengaturan AI", icon: IconSparkles, adminOnly: true },
@@ -61,7 +60,6 @@ export function Shell({ name, username, role, children }: { name: string; userna
   const { id: projectId, page } = splitProjectPath(path);
   const here = isProjectPage(page) ? page : path;
   const to = (href: string) => (isProjectPage(href) ? projectPath(projectId, href) : href);
-  const bare = page === "/command-center"; // stands alone, like a separate page: no top bar
   const topic = useSearchParams().get("topik");
   const nav = NAV
     .filter((i) => !(i.staffOnly && role === "user"))
@@ -113,7 +111,7 @@ export function Shell({ name, username, role, children }: { name: string; userna
     <div className={classes.root}>
       <div className={classes.backdrop} aria-hidden><span /><span /><span /></div>
 
-      {!bare && <header className={classes.bar} data-scrolled={scrolled || undefined}>
+      <header className={classes.bar} data-scrolled={scrolled || undefined}>
         <div className={classes.frame} data-crowded={role !== "user" || undefined}>
           <div className={classes.start}>
             <Link href={to("/dashboard")} className={classes.brand} aria-label="Signalbase">
@@ -188,11 +186,11 @@ export function Shell({ name, username, role, children }: { name: string; userna
             </Link>
           ))}
         </nav>
-      </header>}
+      </header>
 
-      <main key={path} className={classes.main} data-bare={bare || undefined}><RoleProvider value={role}>{children}</RoleProvider></main>
+      <main key={path} className={classes.main}><RoleProvider value={role}>{children}</RoleProvider></main>
       {/* Outside <main> (re-mounted per page), so it stays on screen and keeps its data while moving between pages. */}
-      {!bare && <AiProgressDock />}
+      <AiProgressDock />
     </div>
   );
 }

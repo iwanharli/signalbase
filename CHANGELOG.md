@@ -6,7 +6,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 | Tanggal | Yang ditambahkan |
 |---|---|
-| [2026-12-14](#2026-12-14) | Kesegaran data collector per platform di Beranda (staf); kategorisasi AI proyek berkeyword banyak tidak lagi timeout; paket langganan dan tagihan dihapus; 7 jam data terbaru tidak lagi tersembunyi; daftar dan hitungan proyek berkeyword banyak dari pencocokan tersimpan; statistik dan insights Beranda proyek berkeyword banyak tidak lagi timeout |
+| [2026-12-14](#2026-12-14) | Kesegaran data collector per platform di Beranda (staf); kategorisasi AI proyek berkeyword banyak tidak lagi timeout; paket langganan dan tagihan dihapus; Command Center dihapus; 7 jam data terbaru tidak lagi tersembunyi; daftar dan hitungan proyek berkeyword banyak dari pencocokan tersimpan; statistik dan insights Beranda proyek berkeyword banyak tidak lagi timeout |
 | [2026-12-13](#2026-12-13) | Gambar kembar per item di API publik |
 | [2026-12-10](#2026-12-10) | Topologi per isu dan ontologi proyek di API publik |
 | [2026-12-04](#2026-12-04) | Batas waktu akses API per proyek |
@@ -25,6 +25,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 ### Dihapus
 
+- **Command Center.** Halaman `/command-center` dan `/projects/<id>/command-center` (tidak dipakai), menunya, opsi `?days=` di `GET /api/admin/stats`, serta dependensi `chart.js`, `react-chartjs-2`, `mapbox-gl` dan variabel `MAPBOX_TOKEN`. Alamat lama kini 404.
 - **Paket langganan dan tagihan.** Halaman `/billing/[id]`, API `/api/admin/billing`, bagian Tagihan di halaman Pengguna, halaman `/pricing` (sudah tersembunyi), tabel batas panggilan per paket di Integrasi, pilihan paket di formulir kontak, ajakan "trial 7 hari" di landing, serta halaman Paket & harga dan Perbandingan paket di brosur PDF (kini 7 halaman, edisi Des 2026). Masa akses klien tetap diatur admin di Pengguna. Tabel `Invoice` dan kolom `Account.plan` dibiarkan di database (tidak dipakai). Semua akun klien diatur aktif sampai 31 Des 2026 23.59 WIB.
 
 ### Diubah

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { isProjectId, isProjectPage, legacyProjectUrl, projectPath, projectSettingsPath, splitProjectPath } from "../src/lib/activeProject";
 
 test("isProjectPage: data pages that exist for the whole bank and per project", () => {
-  for (const p of ["/dashboard", "/media/social", "/media/online", "/issues/media-online", "/issues/media-social", "/analysis/sna", "/analysis/ontology", "/analysis/media", "/command-center"]) assert.ok(isProjectPage(p), p);
+  for (const p of ["/dashboard", "/media/social", "/media/online", "/issues/media-online", "/issues/media-social", "/analysis/sna", "/analysis/ontology", "/analysis/media"]) assert.ok(isProjectPage(p), p);
   for (const p of ["/projects", "/projects/abc", "/users", "/docs", "/ai", "/reports", "/issues", "/media", "/analysis"]) assert.ok(!isProjectPage(p), p);
 });
 

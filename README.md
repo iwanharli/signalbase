@@ -52,7 +52,6 @@ Signalbase **tidak menyalin** data media: setiap permintaan membaca database sum
   - **filter tersimpan** di browser per jenis media dan proyek, tetap setelah muat ulang; alamat hanya memuat path proyek (`/projects/<id>/…`). Tombol merah **Reset filter** (juga “Reset ke awal”) mengembalikan bawaan tanpa melepas proyek.
 - **SNA** (`/analysis/sna`) — graf jaringan d3: akun top poster (pilih maks. 25/50/100/200) ↔ akun yang mereka sebut, garis dan ikon berwarna menurut emosi post; rentang 1/3/7 hari; klik node membuka panel (ringkasan, postingan, mention); legenda dengan toggle emosi, kunci graf, layar penuh.
 - **Ontologi** (`/analysis/ontology`) — graf d3 isu EWS (tabel `alerts`) ↔ aktor/target, tampilan sama dengan SNA; filter proyek berdasarkan kata kunci di aktor/target.
-- **Command Center** (`/command-center`) — rangkuman Ringkasan dalam satu layar tanpa scroll, latar bola dunia Mapbox (`MAPBOX_TOKEN`), kartu kaca, dengan grafik sederhana (donat emosi/sentimen, garis volume, tiga cincin perbandingan dengan periode sebelumnya, batang kata kunci dan isu); segar otomatis tiap 60 detik, bisa layar penuh.
 - **Isu** (`/issues/media-online`, submenu **Isu Media Online** dan **Isu Media Sosial** (`/issues/media-social`, alert dari tabel `alerts`)) — berita online yang sejenis dikelompokkan menjadi isu dan diurutkan dari yang paling ramai:
   - periode 3 hari, 7 hari (bawaan), 14 hari, atau 1 bulan; daftar peringkat berskor di kiri, berita di balik isu terpilih di kanan (kartu bergambar per hari, saring per sumber, *Sebelumnya/Berikutnya*, pintasan `↑` `↓` `j` `k` `/`);
   - *Isu Polisi* hanya memuat isu yang judulnya mengandung `polisi`, `polri`, atau `polda` (daftar kata di `ISSUE_TOPICS`, `src/lib/issues.ts`);
@@ -178,7 +177,6 @@ npm run dev                   # http://localhost:3100
 | Ringkasan | `/dashboard` | Statistik bank 7/14 hari, sinyal terbaru, aplikasi terhubung. |
 | Media Sosial | `/media/social` | Jelajah post (`/projects/<id>/media/social` = lewat proyek). Link berfilter seperti `?mood=marah` diterapkan dan disimpan, lalu URL dibersihkan. |
 | Media Online | `/media/online` | Jelajah berita. |
-| Command Center | `/command-center` | Ringkasan satu layar dari data Ringkasan + Isu (`/projects/<id>/command-center` = satu proyek). Grafik Chart.js di `src/components/commandCenter/`. Logo/atribusi Mapbox di pojok peta disembunyikan lewat CSS demi tampilan; ketentuan Mapbox meminta atribusi tetap tampil, jadi pertimbangkan menampilkannya lagi (hapus aturan `.stage :global(.mapboxgl-ctrl-bottom-left)` di `commandCenter.module.css`) atau mencantumkan "© Mapbox © OpenStreetMap" di tempat lain. |
 | SNA | `/analysis/sna` | Graf d3 (`src/components/sna/`); data dari `GET /api/admin/sna?days=1\|3\|7&limit=25\|50\|100\|200[&project=]` dan `GET /api/admin/sna/account?username=&role=hub\|child&days=[&project=]` untuk panel (`src/lib/server/bank/sna.ts`, tabel `post_main` + `post_mentioned`). |
 | Ontologi | `/analysis/ontology` | Graf d3 isu (alert EWS, tabel `alerts`) ↔ aktor/target (`src/components/ontology/`); data dari `GET /api/admin/ontology?days=1\|3\|7\|14\|30[&project=]` (`src/lib/server/bank/ontologi.ts`). Filter proyek: aktor/target mengandung kata kunci. |
 | Isu Media Online | `/issues/media-online` | Isu berita periode `?days=` (3, 7, 14, 30), dipilih lewat `?issue=<id>`. Akun user wajib lewat proyek (`/projects/<id>/issues/media-online`, otomatis dipilih) yang mencakup media online. |
@@ -315,7 +313,6 @@ src/
 │   ├── aiSettings/               Pengaturan AI global
 │   ├── ontology/                 Graf Ontologi (isu ↔ aktor/target)
 │   ├── sna/                      Graf SNA (d3-force, zoom, drag)
-│   ├── commandCenter/            Command Center (grafik Chart.js + layar satu halaman)
 │   ├── issues/                   Halaman Isu (IssueBoard + issues.module.css)
 │   ├── ews/                      Peringatan dini (EWS)
 │   ├── report/                   Laporan eksekutif

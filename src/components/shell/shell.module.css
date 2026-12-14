@@ -145,9 +145,6 @@
 @media (max-width: 1200px) { .userName { display: none; } .user { padding-right: 8px; } }
 @media (max-width: 1000px) { .iconLink:not(.alertLink):not(.bellLink), .planChip { display: none; } }
 
-/* Pages without the top bar (Command Center). */
-.main[data-bare] { padding-top: 12px; padding-bottom: 12px; }
-
 .sun { display: none; }
 :global([data-mantine-color-scheme="dark"]) .sun { display: block; }
 :global([data-mantine-color-scheme="dark"]) .moon { display: none; }
