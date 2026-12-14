@@ -30,6 +30,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 ### Diubah
 
+- **Kata kunci di Ringkasan proyek dibatasi 8 chip**, teks panjang dipotong (lengkap saat disorot), sisanya "+N lainnya". Daftar lengkap tetap lewat tombol "Keyword terdaftar". Sebelumnya SCOPE (346 kata kunci) memenuhi layar.
 - **Halaman Pengaturan proyek ditata ulang** supaya tidak membingungkan.
   - Tiap bagian menyimpan sendiri: tombol Simpan/Batalkan muncul di bawah bagian yang diubah (Kata kunci, Cakupan data, Nama proyek). Bar simpan bersama lintas tab dihapus. Sakelar (filter halaman media, "Hanya yang sudah dikategorisasi") tersimpan otomatis dan ditandai begitu.
   - Urutan bagian: Kata kunci, Cakupan data, Kategorisasi AI, Label, Akses API, Umum, Zona bahaya. Tab Ringkasan dihapus karena mengulang isi header dan menu.

@@ -24,6 +24,9 @@ import { FilterControls, Insights, Kpis, useInsights, VIEW_LABEL, type View } fr
 dayjs.extend(relativeTime);
 
 type TypeStats = { latest: MediaItem[] };
+/** Keyword chips shown in the hero; the rest are counted ("+N lainnya") and listed by the keyword pill. */
+const HERO_KEYWORDS = 8;
+
 type ApiKeySummary = { id: string; name: string; keywords: string[]; lastUsedAt: string | null };
 /** A type is null when the viewed key's scope leaves it out. noKey: a user account without any key yet. */
 type OverviewStats = { social: TypeStats | null; online: TypeStats | null; key: { id: string; name: string; keywords: string[]; keywordGroups?: Record<string, string> } | null; keys: ApiKeySummary[]; at: string; noKey?: boolean };
@@ -160,7 +163,9 @@ export function Overview({ name, role }: { name: string; role: Role }) {
               </div>
               <h1>Sinyal untuk <em>keyword {own ? "Anda" : "proyek ini"}</em></h1>
               {/* The project's keywords are an admin's business: clients don't see them, only admins edit them. */}
-              {!own && <div className={classes.heroKw}>{key.keywords.map((w) => <span key={w}>{w}</span>)}
+              {/* Only the first few: a long list (SCOPE: 346, some a line long) filled the screen; the pill above lists them all. */}
+              {!own && <div className={classes.heroKw}>{key.keywords.slice(0, HERO_KEYWORDS).map((w) => <span key={w} title={w}>{w}</span>)}
+                {key.keywords.length > HERO_KEYWORDS && <em className={classes.heroKwMore}>+{(key.keywords.length - HERO_KEYWORDS).toLocaleString("id-ID")} lainnya</em>}
                 {role === "admin" && <Link href={projectSettingsPath(key.id)} className={classes.heroEdit}><IconEdit size={13} />Ubah</Link>}</div>}
             </> : <>
               {/* The date waits for the client data, so a server in another time zone can't render a different day. */}
