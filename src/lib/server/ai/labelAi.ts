@@ -6,7 +6,7 @@ import { prisma } from "../db";
 import { encryptSecret, secretHint } from "../secrets";
 import type { ProviderConfig } from "./providers";
 import { aiPlanProblem } from "./providerPolicy";
-import { AiKeyError, findKey } from "./keys";
+import { AiKeyError, defaultKeyFor, findKey } from "./keys";
 
 export class LabelAiError extends Error {}
 
@@ -63,7 +63,16 @@ export async function saveLabelAi(projectId: string, input: LabelAiInput, userna
     const key = { keyEnc, keyHint: keyHint!, aiKeyId };
     return prisma.labelAi.upsert({ where: { projectId }, create: { projectId, ...data, ...key }, update: { ...data, ...key } });
   }
-  storedKeyFor(await prisma.labelAi.findUnique({ where: { projectId } }), input.provider);
+  const row = await prisma.labelAi.findUnique({ where: { projectId } });
+  if (!row?.keyEnc || row.provider !== input.provider) {
+    // No key picked, typed or stored for this provider: Signalbase's default key, when it serves it.
+    const key = await defaultKeyFor({ kind: "openai_compatible", baseUrl: labelAiProvider(input.provider).baseUrl });
+    if (key) {
+      const copy = { keyEnc: key.keyEnc, keyHint: key.keyHint, aiKeyId: key.id };
+      return prisma.labelAi.upsert({ where: { projectId }, create: { projectId, ...data, ...copy }, update: { ...data, ...copy } });
+    }
+  }
+  storedKeyFor(row, input.provider);
   // The provider is part of the condition: a save made meanwhile must not pair its key with this provider.
   const { count } = await prisma.labelAi.updateMany({ where: { projectId, provider: input.provider }, data });
   if (!count) throw new LabelAiError("Pengaturan baru saja diubah. Muat ulang halaman, lalu simpan lagi.");

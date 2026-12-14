@@ -20,6 +20,40 @@ export async function findKey(id: string, provider?: { kind: string; baseUrl?: s
   return key;
 }
 
+/** Signalbase's default key, when it may be sent to this provider: what a project feature without a key of its own uses. */
+export async function defaultKeyFor(provider: { kind: string; baseUrl?: string | null }) {
+  const key = await prisma.aiKey.findFirst({ where: { isDefault: true, owner: "signalbase" } });
+  return key && keyServes(key, provider) ? key : null;
+}
+
+/**
+ * Gives Signalbase's default key to every AI categorisation (and its fallback) and AI labelling that has no key: none
+ * stored and none picked. Rows whose provider the default key does not serve are left alone. Returns how many got it.
+ */
+export async function assignDefaultKey() {
+  const key = await prisma.aiKey.findFirst({ where: { isDefault: true, owner: "signalbase" } });
+  if (!key) return 0;
+  const [primary, fallback, labels] = await Promise.all([
+    prisma.classifier.findMany({ where: { providerKeyId: null, providerKind: { not: "signalbase" }, providerKeyEnc: "" }, select: { projectId: true, providerKind: true, providerBaseUrl: true } }),
+    prisma.classifier.findMany({ where: { fallbackKind: { not: null }, fallbackKeyId: null, OR: [{ fallbackKeyEnc: null }, { fallbackKeyEnc: "" }] }, select: { projectId: true, fallbackKind: true, fallbackBaseUrl: true } }),
+    prisma.labelAi.findMany({ where: { aiKeyId: null, keyEnc: "" }, select: { projectId: true, provider: true } }),
+  ]);
+  let given = 0;
+  for (const c of primary.filter((c) => keyServes(key, { kind: c.providerKind, baseUrl: c.providerBaseUrl }))) {
+    await prisma.classifier.update({ where: { projectId: c.projectId }, data: { providerKeyEnc: key.keyEnc, providerKeyHint: key.keyHint, providerKeyId: key.id } });
+    given++;
+  }
+  for (const c of fallback.filter((c) => keyServes(key, { kind: c.fallbackKind!, baseUrl: c.fallbackBaseUrl }))) {
+    await prisma.classifier.update({ where: { projectId: c.projectId }, data: { fallbackKeyEnc: key.keyEnc, fallbackKeyHint: key.keyHint, fallbackKeyId: key.id } });
+    given++;
+  }
+  for (const l of labels.filter((l) => keyServes(key, { kind: "openai_compatible", baseUrl: labelAiProvider(l.provider).baseUrl }))) {
+    await prisma.labelAi.update({ where: { projectId: l.projectId }, data: { keyEnc: key.keyEnc, keyHint: key.keyHint, aiKeyId: key.id } });
+    given++;
+  }
+  return given;
+}
+
 /** The copy a row keeps of a key, for the column names it uses. */
 export const keyCopy = (key: Pick<AiKey, "keyEnc" | "keyHint">) => ({ keyEnc: key.keyEnc, keyHint: key.keyHint });
 
@@ -89,13 +123,15 @@ export async function createKey(input: AiKeyCreate, username: string) {
   const baseUrl = input.kind === "openai_compatible" ? normalBaseUrl(input.baseUrl) : null;
   const same = (await listedWithSecrets()).find((k) => k.secret === input.apiKey && keyServes(k, { kind: input.kind, baseUrl }));
   if (same) throw new AiKeyError(`Key ini sudah ada di daftar: ${same.name}`);
-  return prisma.$transaction(async (tx) => {
+  const created = await prisma.$transaction(async (tx) => {
     if (input.isDefault) await tx.aiKey.updateMany({ where: { isDefault: true }, data: { isDefault: false } });
     return tx.aiKey.create({ data: {
       name: input.name, kind: input.kind, baseUrl, keyEnc: encryptSecret(input.apiKey), keyHint: secretHint(input.apiKey),
       owner: input.owner, isDefault: input.isDefault, minBalance: input.minBalance, dailyBudget: input.dailyBudget, monthlyBudget: input.monthlyBudget, updatedBy: username,
     } });
   });
+  if (input.isDefault) await assignDefaultKey();
+  return created;
 }
 
 /** Renames a key, changes its owner or default, or replaces its secret everywhere it is used. */
@@ -105,7 +141,7 @@ export async function updateKey(id: string, input: AiKeyUpdate, username: string
   if (problem) throw new AiKeyError(problem);
   const secret = input.apiKey ? { keyEnc: encryptSecret(input.apiKey), keyHint: secretHint(input.apiKey) } : null;
   forgetHold(id);
-  return prisma.$transaction(async (tx) => {
+  const updated = await prisma.$transaction(async (tx) => {
     if (input.isDefault) await tx.aiKey.updateMany({ where: { isDefault: true, id: { not: id } }, data: { isDefault: false } });
     const row = await tx.aiKey.update({ where: { id }, data: {
       name: input.name, owner: input.owner, isDefault: input.isDefault,
@@ -119,6 +155,8 @@ export async function updateKey(id: string, input: AiKeyUpdate, username: string
     }
     return row;
   });
+  if (input.isDefault) await assignDefaultKey();
+  return updated;
 }
 
 /** Removes a key nobody uses any more. */
@@ -136,7 +174,7 @@ let importing: Promise<number> | null = null;
  * The same secret for the same provider becomes one entry. Rows already linked are skipped, so it is safe to run on every list.
  */
 export function importLegacyKeys() {
-  importing ??= runImport().then(async (n) => { await fillUsageKeys(); return n; }).finally(() => { importing = null; });
+  importing ??= runImport().then(async (n) => { await fillUsageKeys(); await assignDefaultKey(); return n; }).finally(() => { importing = null; });
   return importing;
 }
 

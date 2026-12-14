@@ -7,7 +7,7 @@ import { prisma } from "../db";
 import { encryptSecret, secretHint } from "../secrets";
 import type { ProviderConfig } from "./providers";
 import { platformProvider } from "./platform";
-import { findKey } from "./keys";
+import { defaultKeyFor, findKey } from "./keys";
 import { Prisma } from "@prisma/client";
 import { MEDIA_TYPES } from "@/lib/media/types";
 import { categoriesForType } from "@/lib/ai/classifier";
@@ -49,6 +49,12 @@ async function keyFields(p: ClassifierInput["provider"]) {
   return p.apiKey ? { id: null, enc: encryptSecret(p.apiKey), hint: secretHint(p.apiKey) } : null;
 }
 
+/** Signalbase's default key for a provider that would otherwise have no key at all. */
+async function defaultFields(p: ClassifierInput["provider"]) {
+  const key = await defaultKeyFor(p);
+  return key && { id: key.id, enc: key.keyEnc, hint: key.keyHint };
+}
+
 /**
  * Creates or updates a key's classifier. A new provider key replaces the stored one; an empty one keeps it.
  * Changing the prompt, categories, provider, or model restarts labelling from scratch.
@@ -56,7 +62,9 @@ async function keyFields(p: ClassifierInput["provider"]) {
 export async function saveClassifier(projectId: string, input: ClassifierInput) {
   const existing = await prisma.classifier.findUnique({ where: { projectId } });
   const platform = input.provider.kind === "signalbase";
-  const primaryKey = platform ? null : await keyFields(input.provider);
+  // No key picked, typed or stored: Signalbase's default key (when it serves this provider).
+  const primaryKey = platform ? null : (await keyFields(input.provider))
+    ?? (!existing || existing.providerKind === "signalbase" || !existing.providerKeyEnc ? await defaultFields(input.provider) : null);
   if (!existing && !primaryKey && !platform) throw new MissingProviderKeyError();
 
   const provider = {
@@ -70,7 +78,7 @@ export async function saveClassifier(projectId: string, input: ClassifierInput) 
   };
   if (!platform && existing?.providerKind === "signalbase" && !primaryKey) throw new MissingProviderKeyError();
   const fb = input.fallback;
-  const fallbackKey = fb ? await keyFields(fb) : null;
+  const fallbackKey = fb ? (await keyFields(fb)) ?? (existing?.fallbackKeyEnc ? null : await defaultFields(fb)) : null;
   if (fb && !fallbackKey && !existing?.fallbackKeyEnc) throw new MissingProviderKeyError("API key penyedia cadangan wajib diisi");
   const fallback = fb
     ? {
