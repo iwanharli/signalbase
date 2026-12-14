@@ -3,7 +3,7 @@ import type { KeyScope } from "@/lib/media/keyScope";
 import type { DailyCount, MediaType, MoodCount } from "@/lib/media/types";
 import { sharedCache } from "./cache";
 import { analyticsPool, bankPool, REQUEST_TIMEOUT_MS, withLongTimeout } from "./pool";
-import { buildWhere, COLUMNS, filterKey, storedItems } from "./query";
+import { buildWhere, COLUMNS, filterKey, sourceChecks, storedItems } from "./query";
 
 /** Upper bound for the fast (capped) count the public API returns with every list. */
 export const COUNT_CAP = 10_000;
@@ -20,8 +20,8 @@ const moodCache = sharedCache<MoodCount[]>("bank.mood", { ttlMs: 10 * 60_000, ma
 /** Exact number of matches. Can take ~20 s on the full social table, so it gets a 90 s timeout. */
 export function countExact(type: MediaType, params: URLSearchParams, scope: KeyScope) {
   // A project's stored matches are counted in Signalbase (may include the odd post the source marks as spam).
-  const stored = storedItems(type, params, scope);
-  if (stored) return Promise.resolve(stored.length);
+  const stored = !sourceChecks(params, scope) && storedItems(type, params, scope);
+  if (stored) return Promise.resolve(stored.codes.length);
   return exactCountCache(filterKey(type, params, scope), () => {
     const { where, values } = buildWhere(type, params, scope);
     return withLongTimeout(REQUEST_TIMEOUT_MS, async (client) => {
@@ -33,8 +33,8 @@ export function countExact(type: MediaType, params: URLSearchParams, scope: KeyS
 
 /** Number of matches up to COUNT_CAP; `capped` is true when there are at least that many. Fast enough per API request. */
 export function countCapped(type: MediaType, params: URLSearchParams, scope: KeyScope) {
-  const stored = storedItems(type, params, scope);
-  if (stored) return Promise.resolve({ total: Math.min(stored.length, COUNT_CAP), capped: stored.length >= COUNT_CAP });
+  const stored = !sourceChecks(params, scope) && storedItems(type, params, scope);
+  if (stored) return Promise.resolve({ total: Math.min(stored.codes.length, COUNT_CAP), capped: stored.codes.length >= COUNT_CAP });
   return cappedCountCache(filterKey(type, params, scope), async () => {
     const { where, values } = buildWhere(type, params, scope);
     const { rows } = await bankPool().query<{ n: number }>(
@@ -77,11 +77,26 @@ async function countPerDay(type: MediaType, from: string, to: string, scope?: Ke
        WHERE ${ts} >= $1::date AND ${ts} < $2::date + 1 AND ${ts} <= now() GROUP BY 1 ORDER BY 1`, [from, to]);
     return rows;
   }
+  const range = new URLSearchParams({ from, to });
+  // A project's stored matches are counted per day in Signalbase: sending 14 days of PPIS codes took ~20 s.
+  const stored = !sourceChecks(range, scope) && storedItems(type, range, scope);
+  if (stored) return perDay(stored.at);
   const c = COLUMNS[type];
-  const { where, values } = buildWhere(type, new URLSearchParams({ from, to }), scope);
+  const { where, values } = buildWhere(type, range, scope);
   const { rows } = await analyticsPool().query<DailyCount>(
     `SELECT to_char(${c.timestamp}::date, 'YYYY-MM-DD') AS day, count(*)::int AS n FROM ${c.from} WHERE ${where} GROUP BY 1 ORDER BY 1`, values);
   return rows;
+}
+
+/** Counts per calendar day of sorted times (YYYY-MM-DDTHH:MM:SS), oldest first. */
+export function perDay(times: string[]): DailyCount[] {
+  const out: DailyCount[] = [];
+  for (const at of times) {
+    const day = at.slice(0, 10);
+    if (out.at(-1)?.day === day) out[out.length - 1].n++;
+    else out.push({ day, n: 1 });
+  }
+  return out;
 }
 
 // Finished days never change, so they are counted once per calendar day (the key includes the date);

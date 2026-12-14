@@ -33,13 +33,13 @@ export function mergeBetween(a: MatchSet | undefined, b: MatchSet | undefined, f
   const [xStart, iEnd] = rangeOf(x, from, to);
   const [yStart, jEnd] = rangeOf(y, from, to);
   let i = xStart, j = yStart;
-  const out: string[] = [];
+  const out: { codes: string[]; at: string[] } = { codes: [], at: [] };
   const seen = new Set<string>();
   while (i < iEnd || j < jEnd) {
     const takeX = j >= jEnd || (i < iEnd && x.at[i] <= y.at[j]);
     const [code, at] = takeX ? [x.codes[i++], x.at[i - 1]] : [y.codes[j++], y.at[j - 1]];
     if (at > until) break; // both are sorted: everything after is later still
-    if (!seen.has(code)) { seen.add(code); out.push(code); }
+    if (!seen.has(code)) { seen.add(code); out.codes.push(code); out.at.push(at); }
   }
   return out;
 }

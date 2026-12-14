@@ -63,12 +63,37 @@ test("cursor window trims stored matches to the cursor's side", async () => {
 test("mergeBetween: one timeline of stored and image matches, each code once, nothing after `until`", async () => {
   const { mergeBetween } = await import("../src/lib/media/matchSet");
   const images: MatchSet = { coverFrom: "", codes: ["x", "c", "y"], at: ["2026-11-20T09:00:00", "2026-11-21T23:59:59", "2026-11-27T11:00:00"] };
-  assert.deepEqual(mergeBetween(set, images, "2026-11-20", null, "2026-11-27T10:30:00"), ["b", "x", "c", "d", "e"]);
-  assert.deepEqual(mergeBetween(set, undefined, "2026-11-21", "2026-11-22", "9999"), ["c", "d"]);
-  assert.deepEqual(mergeBetween(undefined, images, null, null, "9999"), ["x", "c", "y"]);
+  assert.deepEqual(mergeBetween(set, images, "2026-11-20", null, "2026-11-27T10:30:00").codes, ["b", "x", "c", "d", "e"]);
+  assert.deepEqual(mergeBetween(set, undefined, "2026-11-21", "2026-11-22", "9999"), { codes: ["c", "d"], at: ["2026-11-21T23:59:59", "2026-11-22T00:00:00"] });
+  assert.deepEqual(mergeBetween(undefined, images, null, null, "9999").codes, ["x", "c", "y"]);
 });
 
 test("onlyCodes keeps the given codes with their times", async () => {
   const { onlyCodes } = await import("../src/lib/media/matchSet");
   assert.deepEqual(onlyCodes(set, new Set(["b", "e", "zz"])), { coverFrom: "2026-09-01", codes: ["b", "e"], at: ["2026-11-20T08:00:00", "2026-11-27T10:00:00"] });
+});
+
+test("perDay counts sorted times per calendar day", async () => {
+  const { perDay } = await import("../src/lib/server/bank/stats");
+  assert.deepEqual(perDay(["2026-12-01T00:00:00", "2026-12-01T23:59:59", "2026-12-03T08:00:00"]), [{ day: "2026-12-01", n: 2 }, { day: "2026-12-03", n: 1 }]);
+  assert.deepEqual(perDay([]), []);
+});
+
+test("codeList packs long md5 lists as base64 and leaves the rest as text[]", async () => {
+  const { codeList } = await import("../src/lib/server/bank/query");
+  const values: unknown[] = [];
+  const bind = (v: unknown) => { values.push(v); return `$${values.length}`; };
+  assert.equal(codeList(bind, ["a", "b"]), "$1::text[]");
+  const md5 = Array.from({ length: 600 }, (_, i) => i.toString(16).padStart(32, "0"));
+  assert.match(codeList(bind, md5), /^string_to_array\(regexp_replace\(encode\(decode\(\$2, 'base64'\)/);
+  assert.equal(Buffer.from(values[1] as string, "base64").toString("hex"), md5.join(""));
+  assert.equal(codeList(bind, [...md5, "not-md5"]), "$3::text[]");
+});
+
+test("sourceChecks: only filters and restrictions the stored matches cannot answer", async () => {
+  const { sourceChecks } = await import("../src/lib/server/bank/query");
+  const scope = parseKeyScope({}, ["a"]);
+  assert.equal(sourceChecks(new URLSearchParams({ from: "2026-12-01", to: "2026-12-02" }), scope), false);
+  assert.equal(sourceChecks(new URLSearchParams({ mood: "marah" }), scope), true);
+  assert.equal(sourceChecks(new URLSearchParams(), { ...scope, analyzedOnly: true }), true);
 });

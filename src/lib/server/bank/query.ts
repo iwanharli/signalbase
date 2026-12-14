@@ -81,10 +81,10 @@ function scopeConditions(type: MediaType, scope: KeyScope, bind: (value: unknown
     // A long keyword list whose matches are stored (server/projectMatches.ts): only the stored codes of the requested
     // dates. Anything older than the matches reach (BACKFILL_DAYS) is left out: searching it is what took minutes.
     const byKeyword = matched
-      ? `${c.code} = ANY(${bind(codesBetween(matched, range.from, range.to))}::text[])`
+      ? `${c.code} = ANY(${codeList(bind, codesBetween(matched, range.from, range.to))})`
       : `${c.search} @@ to_tsquery('indonesian', ${bind(keywordTs)})`;
     // Items whose image text names a keyword (media worker) count too, even when their caption doesn't.
-    where.push(imageCodes?.length ? `(${byKeyword} OR ${c.code} = ANY(${bind(imageCodes)}::text[]))` : byKeyword);
+    where.push(imageCodes?.length ? `(${byKeyword} OR ${c.code} = ANY(${codeList(bind, imageCodes)}))` : byKeyword);
   }
   // A second keyword set on top (an SNA watch within a project): items must match one of these as well.
   const alsoTs = scope.alsoKeywords?.length ? keywordQuery(scope.alsoKeywords) : "";
@@ -115,19 +115,38 @@ export function requestRange(params: URLSearchParams) {
 /** Request filters that only the source database can check (everything in FILTER_PARAMS but the dates). */
 const SOURCE_ONLY_FILTERS = FILTER_PARAMS.filter((k) => k !== "from" && k !== "to" && k !== "since");
 
+/** True when the request or scope narrows items in a way only the source database can check (mood, analysed, …). */
+export const sourceChecks = (params: URLSearchParams, scope: KeyScope) =>
+  SOURCE_ONLY_FILTERS.some((k) => params.get(k))
+  || !!(scope.analyzedOnly || scope.relevance || scope.language || scope.provinces.length || scope.categories.length || scope.minLevel || scope.alsoKeywords?.length);
+
 /**
- * A project's items for a request, oldest first, straight from its stored keyword and image-text matches (Signalbase
- * database), or null when the request has filters or the scope has restrictions only the source database can check.
- * Sending a long project's codes to the source took seconds to minutes over the link (PPIS 2 days: 41 s for a count that
- * runs 0.25 s there); with this, lists and counts send at most a page's worth.
+ * A project's candidate items for a request, oldest first with their times, straight from its stored keyword and
+ * image-text matches (Signalbase database); null without stored matches. Sending a long project's codes to the source
+ * took seconds to minutes over the link (PPIS 2 days: 41 s for a count that runs 0.25 s there). They are the exact
+ * result unless `sourceChecks` (then the source confirms them a page at a time: bank/items.ts checkedPage).
  */
 export function storedItems(type: MediaType, params: URLSearchParams, scope: KeyScope) {
   const matched = scope.matched?.[type];
-  if (!matched || SOURCE_ONLY_FILTERS.some((k) => params.get(k))) return null;
-  if (scope.analyzedOnly || scope.relevance || scope.language || scope.provinces.length || scope.categories.length || scope.minLevel || scope.alsoKeywords?.length) return null;
+  if (!matched) return null;
   const { from, to } = requestRange(params);
   const now = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Jakarta" }).replace(" ", "T");
   return mergeBetween(matched, scope.imageCodes?.[type], from, to, now);
+}
+
+const MD5 = /^[0-9a-f]{32}$/;
+
+/**
+ * SQL for a list of item codes, for `= ANY(...)`. Long lists of md5 codes (all the source's codes) travel as one base64
+ * string of their 16 bytes, unpacked by the source: half the size of a text[] and no array literal to parse. Measured from
+ * the app server, 50,000 codes: text[] 3–15 s (the link varies), base64 1.8 s.
+ */
+export function codeList(bind: (value: unknown) => string, codes: string[]) {
+  if (codes.length < 500 || !codes.every((code) => MD5.test(code))) return `${bind(codes)}::text[]`;
+  const packed = Buffer.from(codes.join(""), "hex").toString("base64");
+  // Only immutable functions of the bound value, so the planner folds it into a constant array: a subquery here
+  // (ARRAY(SELECT …)) left a non-constant array that the source rechecked row by row, 10 s instead of 1.
+  return `string_to_array(regexp_replace(encode(decode(${bind(packed)}, 'base64'), 'hex'), '(.{32})(?!$)', '\\1,', 'g'), ',')`;
 }
 
 /** WHERE clause and bound values for the request filters within an API key's scope. */

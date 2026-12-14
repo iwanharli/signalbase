@@ -10,11 +10,11 @@ import type {
 import { moodPolarity, type Polarity } from "@/lib/media/mood";
 import { sourceLabel } from "@/lib/media/labels";
 import type { MediaType } from "@/lib/media/types";
-import { listItems } from "./bank";
+import { confirmedMatches, listItems } from "./bank";
 import { cleanName, profileLink } from "./bank/items";
 import { sharedCache } from "./bank/cache";
 import { REQUEST_TIMEOUT_MS, withLongTimeout } from "./bank/pool";
-import { buildWhere, COLUMNS, filterKey, keywordQuery } from "./bank/query";
+import { buildWhere, COLUMNS, filterKey, keywordQuery, sourceChecks } from "./bank/query";
 import { MANY_KEYWORDS } from "./keywordCounts";
 
 const DAY_MS = 86_400_000;
@@ -51,11 +51,14 @@ const shiftDay = (day: string, offset: number) => new Date(Date.parse(`${day}T12
  * "now" is the real clock, or, with `end` (YYYY-MM-DD), midnight at the start of that day, so the windows are whole
  * calendar days ending the day before (source timestamps are Jakarta wall-clock times); items from `end` on are left out.
  */
-function windowWhere(type: MediaType, scope: KeyScope, days: number, end?: string) {
+async function windowWhere(type: MediaType, scope: KeyScope, days: number, end?: string) {
   // The window's days as a date range (one day wider, the exact window follows below), so a long keyword list's stored
   // matches are cut to the window: without it every stored code (PPIS: 284,000 over 90 days) was looked up, ~20 s.
   const range = new URLSearchParams({ from: shiftDay(end ?? jakartaDate(0), -(days + 1)), ...(end ? { to: end } : {}) });
-  const { where, values } = buildWhere(type, range, scope);
+  // With other rules too (Beranda: analysed and relevant), only the stored matches that pass them (bank confirmedMatches).
+  const confirmed = scope.matched?.[type] && sourceChecks(new URLSearchParams(), scope)
+    ? await confirmedMatches(type, scope, range.get("from")!, range.get("to") ?? jakartaDate(0)) : null;
+  const { where, values } = buildWhere(type, range, confirmed ? { ...scope, matched: { ...scope.matched, [type]: confirmed }, imageCodes: undefined } : scope);
   const ts = COLUMNS[type].timestamp;
   let now = "now()";
   if (end) { values.push(end); now = `$${values.length}::date::timestamp`; }
@@ -66,7 +69,7 @@ function windowWhere(type: MediaType, scope: KeyScope, days: number, end?: strin
 /** Counts per 24-hour window (0 = last 24 hours), mood, category and high intensity, over both periods. */
 async function scan(type: MediaType, scope: KeyScope, period: number, end?: string, live = false): Promise<Row[]> {
   const c = COLUMNS[type];
-  const { where, values, now } = windowWhere(type, scope, period * 2, end);
+  const { where, values, now } = await windowWhere(type, scope, period * 2, end);
   const hot = type === "social" ? `coalesce(a.emotion_level >= ${INTENSE_LEVEL}, false)` : "false";
   const rolling = live ? `floor(extract(epoch FROM now() - ${c.timestamp}) / 86400)::int` : "NULL::int";
   return withLongTimeout(REQUEST_TIMEOUT_MS, async (client) => (await client.query<Row>(
@@ -81,7 +84,7 @@ async function keywordCounts(type: MediaType, scope: KeyScope, period: number, e
   // A long list takes minutes per breakdown (see keywordCounts MANY_KEYWORDS): Beranda stays fast without it.
   if (keywords.length >= MANY_KEYWORDS) return null;
   const c = COLUMNS[type];
-  const { where, values, now } = windowWhere(type, scope, period * 2, end);
+  const { where, values, now } = await windowWhere(type, scope, period * 2, end);
   const columns = keywords.map((k, i) => {
     values.push(keywordQuery([k]));
     return `count(*) FILTER (WHERE ${c.search} @@ to_tsquery('indonesian', $${values.length}))::int k${i}`;
@@ -103,7 +106,7 @@ async function keywordCounts(type: MediaType, scope: KeyScope, period: number, e
 /** Most used hashtags in the newest posts of this period, with their count in the period before (social only). */
 async function hashtags(scope: KeyScope, period: number, end?: string): Promise<Ranked[]> {
   const c = COLUMNS.social;
-  const { where, values, now } = windowWhere("social", scope, period * 2, end);
+  const { where, values, now } = await windowWhere("social", scope, period * 2, end);
   values.push(period);
   const split = `${c.timestamp} >= ${now} - make_interval(days => $${values.length})`;
   // The longer limit, like the other insight scans: on the 25 s pool default a broad project timed out cold (SLOG POLRI).
@@ -136,7 +139,7 @@ const FACEBOOK_MAX = 50_000;
 /** Likes, comments, shares and views per platform over both periods. Counts are as captured when the post was scraped. */
 async function engagement(scope: KeyScope, period: number, end?: string): Promise<PlatformEngagement[]> {
   const c = COLUMNS.social;
-  const { where, values, now } = windowWhere("social", scope, period * 2, end);
+  const { where, values, now } = await windowWhere("social", scope, period * 2, end);
   values.push(period);
   const cur = `${c.timestamp} >= ${now} - make_interval(days => $${values.length})`;
   const cols = (Object.keys(METRIC_FIELDS) as Metric[]).flatMap((name) => {
@@ -182,7 +185,7 @@ function moodCounts(rows: { m: string | null; n: number }[]) {
 /** The accounts with the most posts this period (top 10 overall plus top 10 of each platform), with their previous count, opinion and likes. */
 async function topAccounts(scope: KeyScope, period: number, end?: string): Promise<TopAccount[]> {
   const c = COLUMNS.social;
-  const { where, values, now } = windowWhere("social", scope, period * 2, end);
+  const { where, values, now } = await windowWhere("social", scope, period * 2, end);
   values.push(period);
   const cur = `${c.timestamp} >= ${now} - make_interval(days => $${values.length})`;
   const like = `CASE WHEN p.additional_data->>'like' ~ '^[0-9]{1,7}$' AND (${c.source} <> 'facebook' OR (p.additional_data->>'like')::bigint < ${FACEBOOK_MAX}) THEN (p.additional_data->>'like')::bigint END`;
@@ -215,7 +218,7 @@ async function topAccounts(scope: KeyScope, period: number, end?: string): Promi
 /** The news outlets with the most articles this period, with their previous count and sentiment. */
 async function topMedia(scope: KeyScope, period: number, end?: string): Promise<{ list: TopMedia[]; outlets: { current: number; previous: number } }> {
   const c = COLUMNS.online;
-  const { where, values, now } = windowWhere("online", scope, period * 2, end);
+  const { where, values, now } = await windowWhere("online", scope, period * 2, end);
   values.push(period);
   const cur = `${c.timestamp} >= ${now} - make_interval(days => $${values.length})`;
   const { rows } = await withLongTimeout(REQUEST_TIMEOUT_MS, (client) => client.query<{ src: string; m: string | null; cur: boolean; n: number }>(

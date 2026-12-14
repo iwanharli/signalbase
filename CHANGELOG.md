@@ -6,7 +6,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 | Tanggal | Yang ditambahkan |
 |---|---|
-| [2026-12-14](#2026-12-14) | Kesegaran data collector per platform di Beranda (staf); kategorisasi AI proyek berkeyword banyak tidak lagi timeout; paket langganan dan tagihan dihapus; 7 jam data terbaru tidak lagi tersembunyi; daftar dan hitungan proyek berkeyword banyak dari pencocokan tersimpan |
+| [2026-12-14](#2026-12-14) | Kesegaran data collector per platform di Beranda (staf); kategorisasi AI proyek berkeyword banyak tidak lagi timeout; paket langganan dan tagihan dihapus; 7 jam data terbaru tidak lagi tersembunyi; daftar dan hitungan proyek berkeyword banyak dari pencocokan tersimpan; statistik dan insights Beranda proyek berkeyword banyak tidak lagi timeout |
 | [2026-12-13](#2026-12-13) | Gambar kembar per item di API publik |
 | [2026-12-10](#2026-12-10) | Topologi per isu dan ontologi proyek di API publik |
 | [2026-12-04](#2026-12-04) | Batas waktu akses API per proyek |
@@ -33,6 +33,11 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
   - Kode gambar proyek (item yang cocok lewat teks gambar/ucapan video) kini membawa waktu terbitnya dan dipotong ke rentang tanggal permintaan, seperti pencocokan tersimpan; sebelumnya semuanya dikirim di setiap query (Polisi 8.006, PPIS 11.756).
   - `filterCodes` memotong pencocokan tersimpan dan kode gambar ke kode yang diperiksa saja (filter kategori AI, penanda "kata kunci di gambar").
   - Proyek berkeyword banyak (pencocokan tersimpan) tanpa filter tambahan: daftar dan hitungan diambil dari database Signalbase; database sumber hanya memastikan kandidat satu halaman (spam, jendela waktu), lalu isi itemnya dibaca. Diukur di produksi (PPIS): daftar sosial 7 hari 53 dtk → 0,9 dtk, online 7 hari 30 dtk → 1,6 dtk, Beranda "Semua" dari timeout → ±2,5 dtk; halaman sama (100/100 dan 99/100). Hitungan sosial bisa sedikit lebih tinggi daripada di sumber (+3% untuk 2 hari) karena post yang ditandai spam di sumber ikut terhitung.
+- **Statistik dan insights Beranda proyek berkeyword banyak tidak lagi timeout.** Diukur di produksi (PPIS, skrip baca-saja):
+  - Volume harian 14 hari dihitung dari pencocokan tersimpan: ±20 dtk → di bawah 0,2 dtk.
+  - "Sinyal terbaru" (hanya yang dianalisis dan relevan) memakai pencocokan tersimpan; database sumber hanya memastikan kandidat, dalam putaran yang membesar bila banyak yang tidak lolos. Sosial 75 dtk → 1,8 dtk, online dari timeout (116 dtk) → 1,7–3 dtk. Berlaku juga untuk daftar media dengan filter (emosi, sumber, pencarian, dll.).
+  - Insights: pencocokan tersimpan yang lolos aturan Beranda (dianalisis dan relevan, ±¼ untuk PPIS sosial) dipastikan sekali per hari lalu disimpan: hari ini 2 menit, hari sebelumnya 1 jam. Tiap query insights hanya mengirim kode itu. Insights 7 hari 88 dtk → 36 dtk saat cache kosong; 14 hari 29 dtk; 30 hari 93 dtk saat pertama (tidak ada query yang melewati batas waktu), lalu hanya hari ini yang dipastikan ulang.
+  - Daftar kode panjang (≥500 kode md5) dikirim sebagai satu string base64, ±40% lebih kecil daripada `text[]`, dan diurai sumber menjadi array konstan sehingga pencocokan tetap memakai hash.
 
 ### Diperbaiki
 
