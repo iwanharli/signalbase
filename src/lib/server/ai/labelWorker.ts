@@ -15,6 +15,7 @@ import { fetchItemsByCode, listItemsFromCursor, type TimeCursor } from "../bank"
 import { prisma } from "../db";
 import { imageTextFor, withImageCodes } from "../media/textSignals";
 import { aiPauseReason } from "../projectAccess";
+import { keyHold } from "./usage";
 import { labelAiConfig } from "./labelAi";
 import { checkSources, searchSystem } from "./labelSearch";
 import { completeJson, providerErrorMessage, type CallUsage } from "./providers";
@@ -63,7 +64,7 @@ class Halt extends Error {
 
 /** Records a call's tokens for the panel and for the terminal summary. */
 function usageOf(run: Run) {
-  const record = recordUsage(run.row.projectId, run.row.model);
+  const record = recordUsage(run.row.projectId, run.row.model, run.row.aiKeyId);
   return (u: CallUsage) => { run.tally.calls++; run.tally.input += u.input; run.tally.output += u.output; record(u); };
 }
 
@@ -91,7 +92,7 @@ type Run = {
 const todayInJakarta = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
 const itemKey = (projectId: string, type: MediaType, code: string) => ({ projectId_type_code: { projectId, type, code } });
 
-function recordUsage(projectId: string, model: string) {
+function recordUsage(projectId: string, model: string, keyId: string | null) {
   return (u: CallUsage) => {
     const hour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000);
     const check = u.searches === undefined
@@ -99,8 +100,8 @@ function recordUsage(projectId: string, model: string) {
       : { checkInputTokens: u.input, checkCachedTokens: u.cached, checkOutputTokens: u.output, searches: u.searches };
     prisma.labelAiUsage.upsert({
       where: { projectId_hour_model: { projectId, hour, model } },
-      create: { projectId, hour, model, inputTokens: u.input, cachedTokens: u.cached, outputTokens: u.output, calls: 1, ...check },
-      update: { inputTokens: { increment: u.input }, cachedTokens: { increment: u.cached }, outputTokens: { increment: u.output }, calls: { increment: 1 },
+      create: { projectId, hour, model, inputTokens: u.input, cachedTokens: u.cached, outputTokens: u.output, calls: 1, ...check, keyId },
+      update: { keyId, inputTokens: { increment: u.input }, cachedTokens: { increment: u.cached }, outputTokens: { increment: u.output }, calls: { increment: 1 },
         checkInputTokens: { increment: check.checkInputTokens }, checkCachedTokens: { increment: check.checkCachedTokens },
         checkOutputTokens: { increment: check.checkOutputTokens }, searches: { increment: check.searches },
       },
@@ -462,6 +463,11 @@ export async function runLabelProject(projectId: string) {
   if (paused) {
     logIdle(projectId, name, "dijeda: tidak ada instansi aktif");
     return void (await beat({ lastError: paused }));
+  }
+  const held = await keyHold(row.aiKeyId);
+  if (held) {
+    logIdle(projectId, name, held);
+    return void (await beat({ lastError: held }));
   }
   if (row.retryAfter && row.retryAfter.getTime() > Date.now()) {
     logIdle(projectId, name, `menunggu sampai ${row.retryAfter.toLocaleTimeString("sv-SE", { timeZone: "Asia/Jakarta" })} WIB setelah error`);

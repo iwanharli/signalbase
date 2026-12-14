@@ -151,6 +151,7 @@ model TokenUsage {
   outputTokens Int      @default(0)
   calls        Int      @default(0)
   keyHint      String? // last 4 characters of the paying provider key (since 16 Nov 2026); null = before it was recorded
+  keyId        String? // the AiKey that paid (since 14 Dec 2026; older rows filled from keyHint)
 
   @@id([projectId, hour, model])
 }
@@ -210,17 +211,33 @@ model Invoice {
 // AI provider keys Signalbase holds, managed on /ai. Categorisation, AI labelling and Ringkasan AI pick one; each keeps a
 // copy of the encrypted key (the workers read the copy), refreshed when the key is replaced here.
 model AiKey {
-  id        String   @id @default(uuid())
-  name      String
-  kind      String // "anthropic" | "openai_compatible"
-  baseUrl   String? // openai_compatible only, without a trailing slash
-  keyEnc    String // AES-256-GCM, see lib/server/secrets.ts
-  keyHint   String // last 4 characters, for display only
-  owner     String   @default("own") // "signalbase" (paid by Signalbase) | "own" (an institution's own key)
-  isDefault Boolean  @default(false) // the Signalbase key new project settings start with (at most one)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  updatedBy String?
+  id            String   @id @default(uuid())
+  name          String
+  kind          String // "anthropic" | "openai_compatible"
+  baseUrl       String? // openai_compatible only, without a trailing slash
+  keyEnc        String // AES-256-GCM, see lib/server/secrets.ts
+  keyHint       String // last 4 characters, for display only
+  owner         String   @default("own") // "signalbase" (paid by Signalbase) | "own" (an institution's own key)
+  isDefault     Boolean  @default(false) // the Signalbase key new project settings start with (at most one)
+  // Guards for every feature that uses the key, checked by the workers: they wait (not switch off) while one holds.
+  minBalance    Float? // stop below this credit (provider currency); null = no floor
+  dailyBudget   Float? // USD per Jakarta day, estimated from the usage records; null = no cap
+  monthlyBudget Float? // USD per calendar month; null = no cap
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  updatedBy     String?
+}
+
+// A key's credit at its provider over time (DeepSeek only), recorded hourly by the classifier worker and on every manual
+// check: a drop is spend, a rise is a top-up.
+model AiKeyBalance {
+  id       Int      @id @default(autoincrement())
+  keyId    String
+  currency String
+  total    Float
+  at       DateTime @default(now())
+
+  @@index([keyId, at])
 }
 
 // Platform AI settings (one row, id "global"): the provider behind Ringkasan AI, its schedule, and token prices for cost tracking.
@@ -279,6 +296,7 @@ model AiUsageLog {
   ok           Boolean
   error        String?
   ms           Int      @default(0)
+  keyId        String? // the AiKey that paid (since 14 Dec 2026; older rows: Ringkasan AI's key then)
 
   @@index([at])
 }
@@ -404,6 +422,7 @@ model LabelAiUsage {
   outputTokens      Int      @default(0)
   calls             Int      @default(0)
   // The source check's share of the tokens above (0 for rows from before it was kept apart), and its billable searches.
+  keyId             String? // the AiKey that paid (since 14 Dec 2026; older rows: the project's key then)
   checkInputTokens  Int      @default(0)
   checkCachedTokens Int      @default(0)
   checkOutputTokens Int      @default(0)

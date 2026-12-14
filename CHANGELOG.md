@@ -6,7 +6,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 | Tanggal | Yang ditambahkan |
 |---|---|
-| [2026-12-14](#2026-12-14) | Kesegaran data collector per platform di Beranda (staf); kategorisasi AI proyek berkeyword banyak tidak lagi timeout; paket langganan dan tagihan dihapus; Command Center dihapus; halaman Pengaturan proyek ditata ulang; toolbar halaman laporan dirapikan; daftar API key AI di halaman AI; 7 jam data terbaru tidak lagi tersembunyi; daftar dan hitungan proyek berkeyword banyak dari pencocokan tersimpan; statistik dan insights Beranda proyek berkeyword banyak tidak lagi timeout |
+| [2026-12-14](#2026-12-14) | Kesegaran data collector per platform di Beranda (staf); kategorisasi AI proyek berkeyword banyak tidak lagi timeout; paket langganan dan tagihan dihapus; Command Center dihapus; halaman Pengaturan proyek ditata ulang; toolbar halaman laporan dirapikan; daftar API key AI di halaman AI; rekam jejak pemakaian dan saldo per key AI; 7 jam data terbaru tidak lagi tersembunyi; daftar dan hitungan proyek berkeyword banyak dari pencocokan tersimpan; statistik dan insights Beranda proyek berkeyword banyak tidak lagi timeout |
 | [2026-12-13](#2026-12-13) | Gambar kembar per item di API publik |
 | [2026-12-10](#2026-12-10) | Topologi per isu dan ontologi proyek di API publik |
 | [2026-12-04](#2026-12-04) | Batas waktu akses API per proyek |
@@ -30,6 +30,9 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 ### Diubah
 
+- **Rekam jejak pemakaian AI di halaman AI.** Semua panggilan AI (kategorisasi, Label AI, Ringkasan, laporan, judul isu) tercatat per hari, key, proyek, fitur, dan model beserta token, panggilan, pencarian web, dan perkiraan biaya. Bisa difilter (key, proyek, fitur), dikelompokkan (per key/proyek/fitur/hari/model), dilihat rinciannya, dan diunduh CSV; rentang 7/30/90/365 hari. Pemakaian sebelum hari ini ditautkan ke key-nya secara otomatis (perkiraan).
+- **Saldo per key tercatat.** Saldo key DeepSeek dicatat tiap jam dan setiap dicek; isi ulang (kenaikan saldo) tampil di riwayat 90 hari; tiap key menampilkan saldo terakhir, biaya hari ini dan bulan ini, serta perbandingan "dipotong penyedia" vs "tercatat" 30 hari.
+- **Batas per key:** saldo minimum, biaya harian, dan biaya bulanan (USD). Saat tercapai, semua pemakai key itu (kategorisasi, Label AI, Ringkasan, laporan, judul isu) menunggu, tidak dimatikan, dan jalan lagi sendiri; halaman AI menampilkan peringatan beserta proyek yang ikut menunggu.
 - **API key AI kini dikelola di satu tempat: halaman AI (`/ai`), bagian Kunci AI.** Tambah, ganti, salin, cek saldo, dan hapus key; tiap key ditandai Key Signalbase atau Key sendiri, dan terlihat dipakai proyek/fitur mana. Satu key Signalbase bisa dijadikan bawaan: dipilih otomatis saat proyek baru mengatur kategorisasi atau Label AI. Form Kategorisasi AI, Label AI, dan Ringkasan AI kini memilih key dari daftar (tidak lagi menempel key per proyek). Mengganti key di halaman AI langsung berlaku di semua pemakainya. Key yang sudah tersimpan dipindahkan otomatis ke daftar saat halaman AI dibuka pertama kali; key yang sama digabung jadi satu.
 - **Sub-menu Pengaturan proyek** (Progres & hasil / Pengaturan) kini berukuran 13px seperti seharusnya; sebelumnya tampil lebih besar dari judul menu karena deklarasi font tidak valid.
 - **Toolbar halaman laporan (`/report`) dirapikan.** Tombol "← Laporan" kembali ke arsip, judul laporan (nama file PDF) dengan jumlah halaman A4 di bawahnya, tombol Cetak dan Download PDF berikon di kanan; pesan gagal PDF tampil merah di bawah judul. Di layar sempit hanya ikon kembali, judul dan tombol.

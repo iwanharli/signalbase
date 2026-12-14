@@ -26,7 +26,7 @@ async function main() {
   });
   console.log(`${rows.length} posts to relabel (${done.size} already done), ${batches.length} batches, model ${job.provider.model}`);
   let next = 0, ok = 0, changed = 0, failed = 0;
-  const onUsage = recordTokens(projectId, job.provider.model, job.providerHint);
+  const onUsage = recordTokens(projectId, job.provider.model, job.providerHint, job.providerKeyId);
   await Promise.all(Array.from({ length: PARALLEL }, async () => {
     while (next < batches.length) {
       const part = batches[next++];

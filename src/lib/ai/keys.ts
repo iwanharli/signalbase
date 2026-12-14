@@ -26,10 +26,22 @@ export const FEATURE_LABEL: Record<AiKeyUse["feature"], string> = { kategorisasi
 export type AiKeyOwner = "signalbase" | "own";
 export const OWNER_LABEL: Record<AiKeyOwner, string> = { signalbase: "Key Signalbase", own: "Key sendiri" };
 /** A key as the panel sees it: never the key itself. */
-export type AiKeyView = { id: string; name: string; kind: AiKeyKind; baseUrl: string | null; hint: string; owner: AiKeyOwner; isDefault: boolean; updatedAt: string; updatedBy: string | null; uses: AiKeyUse[] };
-export type AiKeyList = { keys: AiKeyView[]; platform: { hint: string | null; projects: string[] } };
+export type AiKeyLimits = { minBalance: number | null; dailyBudget: number | null; monthlyBudget: number | null };
+export type AiKeyView = AiKeyLimits & {
+  id: string; name: string; kind: AiKeyKind; baseUrl: string | null; hint: string; owner: AiKeyOwner; isDefault: boolean; updatedAt: string; updatedBy: string | null; uses: AiKeyUse[];
+  /** Latest recorded credit (DeepSeek only). */
+  balance: { currency: string; total: number; at: string } | null;
+  /** Estimated cost (USD) from the usage record: today, this month, last 30 days; and what the provider took off the balance in 30 days. */
+  cost: { today: number; month: number; last30: number; charged30: number | null };
+  /** Why its users wait now (credit floor or a cost cap), or null. */
+  hold: string | null;
+};
+export type AiKeyTopUp = { keyId: string; keyName: string; at: string; currency: string; amount: number; total: number };
+export type AiKeyList = { keys: AiKeyView[]; platform: { hint: string | null; projects: string[] }; topUps: AiKeyTopUp[] };
 
 const name = z.string().trim().min(2, "Nama minimal 2 karakter").max(80, "Nama maksimal 80 karakter");
+const limit = z.coerce.number().min(0, "Batas tidak boleh negatif").max(1_000_000).nullable().default(null);
+const limits = { minBalance: limit, dailyBudget: limit, monthlyBudget: limit };
 
 export const aiKeyCreateSchema = z.object({
   name,
@@ -38,6 +50,7 @@ export const aiKeyCreateSchema = z.object({
   apiKey: z.string().trim().min(1, "API key wajib diisi").max(400),
   owner: z.enum(["signalbase", "own"]).default("own"),
   isDefault: z.boolean().default(false),
+  ...limits,
 }).refine((k) => k.kind !== "openai_compatible" || !!k.baseUrl, { message: "Base URL wajib diisi", path: ["baseUrl"] })
   .refine((k) => !apiKeyProblem(k.kind, k.baseUrl, k.apiKey), { message: "API key tidak terlihat seperti API key", path: ["apiKey"] })
   .refine((k) => !k.isDefault || k.owner === "signalbase", { message: "Hanya key Signalbase yang bisa jadi bawaan", path: ["isDefault"] });
@@ -45,7 +58,7 @@ export type AiKeyCreate = z.infer<typeof aiKeyCreateSchema>;
 
 /** Renaming, replacing the secret (empty keeps it), owner and default. Provider and address are fixed: projects rely on them. */
 export const aiKeyUpdateSchema = z.object({
-  name, apiKey: z.string().trim().max(400).default(""), owner: z.enum(["signalbase", "own"]), isDefault: z.boolean(),
+  name, apiKey: z.string().trim().max(400).default(""), owner: z.enum(["signalbase", "own"]), isDefault: z.boolean(), ...limits,
 }).refine((k) => !k.isDefault || k.owner === "signalbase", { message: "Hanya key Signalbase yang bisa jadi bawaan", path: ["isDefault"] });
 export type AiKeyUpdate = z.infer<typeof aiKeyUpdateSchema>;
 

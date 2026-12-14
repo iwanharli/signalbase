@@ -12,7 +12,7 @@ import type { Prisma } from "@prisma/client";
 import { withLongTimeout } from "../bank/pool";
 import { buildWhere, COLUMNS } from "../bank/query";
 import { prisma } from "../db";
-import { getSetting, loggedCall, monthCost } from "../ai/summary";
+import { getSetting, loggedCall, settingHold } from "../ai/summary";
 import { providerErrorMessage } from "../ai/providers";
 import { pausedProjects } from "../projectAccess";
 import { withImageCodes } from "../media/textSignals";
@@ -85,7 +85,8 @@ async function writeTitles(projectId: string, name: string) {
   const due = (await prisma.issueCluster.findMany({ where: { projectId, active: true, posts: { gte: TITLE_FROM } }, orderBy: { score: "desc" }, take: 30 }))
     .filter(needsTitle).slice(0, TITLES_PER_RUN);
   for (const c of due) {
-    if (setting.monthlyBudget != null && (await monthCost()) >= setting.monthlyBudget) { log(`${name}: batas biaya AI bulanan tercapai, judul ditunda`); return; }
+    const hold = await settingHold(setting);
+    if (hold) { log(`${name}: ${hold}, judul ditunda`); return; }
     const samples = (c.samples as { text: string }[]).slice(0, 8).map((s, i) => `${i + 1}. ${clip(s.text, 400)}`).join("\n");
     try {
       const { raw, log: logCall } = await loggedCall(setting, "isu", { id: projectId, name: `${name} · isu` }, TITLE_PROMPT,

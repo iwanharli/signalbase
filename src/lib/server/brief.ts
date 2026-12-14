@@ -21,7 +21,7 @@ import { ontologyIssues } from "./bank/ontology";
 import { withLongTimeout } from "./bank/pool";
 import { buildWhere, COLUMNS } from "./bank/query";
 import { prisma } from "./db";
-import { getSetting, loggedCall, monthCost } from "./ai/summary";
+import { getSetting, loggedCall, settingHold } from "./ai/summary";
 import { brands, COMMENTS, engagementScore, itemLabel, itemLine, LIKES, Refs, SHARES, topEngaged, VIEWS } from "./ai/summaryInput";
 import { providerErrorMessage } from "./ai/providers";
 import { schemaIssues } from "@/lib/ai/clip";
@@ -368,7 +368,8 @@ async function assess(ref: ScopeRef, d: BriefData, input: string): Promise<{ ai:
   let setting: AiSetting | null = null;
   try { setting = await getSetting(); } catch { /* treated as not configured */ }
   if (!setting?.providerKeyEnc) return { ai: null, error: "Penyedia AI belum diatur, narasi analisis tidak tersedia." };
-  if (setting.monthlyBudget != null && (await monthCost()) >= setting.monthlyBudget) return { ai: null, error: "Batas biaya AI bulanan tercapai, narasi analisis tidak dibuat." };
+  const hold = await settingHold(setting);
+  if (hold) return { ai: null, error: `Narasi analisis tidak dibuat: ${hold}.` };
   try {
     const { raw, log } = await loggedCall(setting, "report", { id: ref.id, name: `${ref.name} · ${KIND_LABEL[d.kind]} ${d.day}` }, SYSTEM_PROMPT(d.kind), input, 32_000);
     const parsed = briefAiSchema.safeParse(raw);

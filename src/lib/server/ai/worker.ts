@@ -12,6 +12,7 @@ import { aiPauseReason } from "../projectAccess";
 import { prisma } from "../db";
 import { fallbackConfig, providerConfig } from "./admin";
 import { snapshotIfDue, spendingStop } from "./balance";
+import { keyHold } from "./usage";
 import { classifyBatch, providerErrorMessage, type ProviderConfig, type TokenCount } from "./providers";
 import { localQw, localQwMin, usesLocalQw } from "./localQw";
 import { providerAccount, runPool, turnGroups } from "./schedule";
@@ -63,6 +64,9 @@ type Job = {
   /** Last 4 characters of the key paying each provider, for costs per key (AI costs page). */
   providerHint: string | null;
   fallbackHint: string | null;
+  /** The listed keys (AiKey) paying each provider, for the usage records; null for Signalbase AI. */
+  providerKeyId: string | null;
+  fallbackKeyId: string | null;
   prompt: string;
   categories: Record<MediaType, Category[]>;
   /** Backfill stops at items published before this. */
@@ -83,14 +87,14 @@ const isFatal = (error: unknown) => /\((401|402|403|429)\)|tidak valid|tidak pun
  */
 type Labelled = Awaited<ReturnType<typeof classifyBatch>>[number] & { model: string };
 
-/** Adds a request's tokens to this hour's total for the key and model, with the paying provider key's hint. Never fails the batch. */
-export function recordTokens(projectId: string, model: string, keyHint: string | null) {
+/** Adds a request's tokens to this hour's total for the key and model, with the paying provider key. Never fails the batch. */
+export function recordTokens(projectId: string, model: string, keyHint: string | null, keyId: string | null = null) {
   return (u: TokenCount) => {
     const hour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000);
     prisma.tokenUsage.upsert({
       where: { projectId_hour_model: { projectId, hour, model } },
-      create: { projectId, hour, model, inputTokens: u.input, outputTokens: u.output, calls: 1, keyHint },
-      update: { inputTokens: { increment: u.input }, outputTokens: { increment: u.output }, calls: { increment: 1 }, keyHint },
+      create: { projectId, hour, model, inputTokens: u.input, outputTokens: u.output, calls: 1, keyHint, keyId },
+      update: { inputTokens: { increment: u.input }, outputTokens: { increment: u.output }, calls: { increment: 1 }, keyHint, keyId },
     }).catch(() => {});
   };
 }
@@ -98,12 +102,12 @@ export function recordTokens(projectId: string, model: string, keyHint: string |
 async function classifySplitting(job: Job, type: MediaType, items: { id: string; text: string }[]): Promise<Labelled[]> {
   if (!items.length) return [];
   try {
-    return (await classifyBatch(job.provider, job.prompt, job.categories[type], items, recordTokens(job.projectId, job.provider.model, job.providerHint))).map((r) => ({ ...r, model: job.provider.model }));
+    return (await classifyBatch(job.provider, job.prompt, job.categories[type], items, recordTokens(job.projectId, job.provider.model, job.providerHint, job.providerKeyId))).map((r) => ({ ...r, model: job.provider.model }));
   } catch (error) {
     // The fallback takes the whole batch first; only if it fails too is the batch split.
     if (job.fallback) {
       try {
-        return (await classifyBatch(job.fallback, job.prompt, job.categories[type], items, recordTokens(job.projectId, job.fallback.model, job.fallbackHint))).map((r) => ({ ...r, model: job.fallback!.model }));
+        return (await classifyBatch(job.fallback, job.prompt, job.categories[type], items, recordTokens(job.projectId, job.fallback.model, job.fallbackHint, job.fallbackKeyId))).map((r) => ({ ...r, model: job.fallback!.model }));
       } catch (fallbackError) {
         console.warn(`[classifier] cadangan gagal: ${providerErrorMessage(fallbackError)}`);
       }
@@ -176,6 +180,8 @@ export function buildJob(row: ClassifierRow): Job {
     fallback: fallbackConfig(row),
     providerHint: classifierKeyHint(row),
     fallbackHint: row.fallbackKeyHint,
+    providerKeyId: row.providerKind === "signalbase" ? null : row.providerKeyId,
+    fallbackKeyId: row.fallbackKeyId,
     prompt: row.prompt,
     categories,
     startFrom: row.startFrom,
@@ -227,7 +233,8 @@ async function runClassifier(classifierId: string, groupDeadline = Infinity) {
   // The normal share is always processed; only the extra part is cut off by time.
   const overtime = () => sentThisTick >= normalBudget && (Date.now() - started > BACKFILL_MAX_MS || Date.now() > groupDeadline);
   // Paused while the project has clients and none of them is active (their subscriptions ended); resumes by itself.
-  const paused = await aiPauseReason(row.projectId);
+  // Also waits (stays switched on) while the key's own guards hold: its credit floor or cost caps set on /ai.
+  const paused = (await aiPauseReason(row.projectId)) ?? (await keyHold(platform ? null : row.providerKeyId));
   if (paused) {
     if (row.lastError !== paused) await prisma.classifier.update({ where: { projectId: row.projectId }, data: { lastError: paused, lastRunAt: new Date() } });
     return;

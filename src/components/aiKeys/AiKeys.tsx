@@ -2,11 +2,13 @@
 // Kunci AI on /ai: every AI provider key in one list, who pays for it, where it is used, and its balance. Projects and
 // Ringkasan AI pick from this list; a key replaced here is replaced everywhere it is used.
 import { useState } from "react";
-import { Modal, PasswordInput, Skeleton, Switch, TextInput } from "@mantine/core";
+import { Modal, NumberInput, PasswordInput, Skeleton, Switch, TextInput } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconCheck, IconCopy, IconKey, IconPencil, IconPlus, IconTrash, IconWallet } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck, IconCopy, IconKey, IconPencil, IconPlus, IconRefresh, IconTrash } from "@tabler/icons-react";
+import dayjs from "dayjs";
+import "dayjs/locale/id";
 import { providerLabel } from "@/lib/ai/classifier";
-import { AI_KEY_PROVIDERS, FEATURE_LABEL, OWNER_LABEL, type AiKeyList, type AiKeyOwner, type AiKeyView } from "@/lib/ai/keys";
+import { AI_KEY_PROVIDERS, FEATURE_LABEL, OWNER_LABEL, type AiKeyLimits, type AiKeyList, type AiKeyOwner, type AiKeyView } from "@/lib/ai/keys";
 import { api, post } from "@/lib/api-client";
 import { useApi } from "@/lib/useApi";
 import { Button, StatusPill } from "../ui/Button";
@@ -14,21 +16,32 @@ import c from "../aiSettings/aiSettings.module.css";
 import k from "./aiKeys.module.css";
 
 type Balance = { supported: true; balances: { currency: string; total: number }[] } | { supported: false; reason: string } | { error: string };
-type Form = { id: string | null; name: string; provider: string; baseUrl: string; apiKey: string; owner: AiKeyOwner; isDefault: boolean };
+type Form = AiKeyLimits & { id: string | null; name: string; provider: string; baseUrl: string; apiKey: string; owner: AiKeyOwner; isDefault: boolean };
 
-const blankForm = (): Form => ({ id: null, name: "", provider: AI_KEY_PROVIDERS[0].id, baseUrl: "", apiKey: "", owner: "own", isDefault: false });
+const blankForm = (): Form => ({ id: null, name: "", provider: AI_KEY_PROVIDERS[0].id, baseUrl: "", apiKey: "", owner: "own", isDefault: false, minBalance: null, dailyBudget: null, monthlyBudget: null });
+export const usd = (n: number) => `USD ${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: n > 0 && n < 0.01 ? 4 : 2 })}`;
 
-function BalanceCell({ id }: { id: string }) {
+/** Latest recorded balance with when it was taken, and a check now (which records it too). */
+function BalanceCell({ keyView, onChecked }: { keyView: AiKeyView; onChecked: () => void }) {
   const [state, setState] = useState<Balance | "loading" | null>(null);
   const check = async () => {
     setState("loading");
-    setState(await api<Balance>(`/api/admin/ai-keys/${id}/balance`).catch((e: Error) => ({ error: e.message })));
+    const result = await api<Balance>(`/api/admin/ai-keys/${keyView.id}/balance`).catch((e: Error) => ({ error: e.message }));
+    setState(result);
+    if (!("error" in result) && result.supported) onChecked();
   };
-  if (!state) return <button type="button" className={k.link} onClick={check}><IconWallet size={14} />Cek saldo</button>;
-  if (state === "loading") return <span className={k.dim}>Memeriksa…</span>;
-  if ("error" in state) return <span className={k.bad} title={state.error}>Gagal cek</span>;
-  if (!state.supported) return <span className={k.dim} title={state.reason}>Lihat di penyedia</span>;
-  return <b>{state.balances.map((b) => `${b.currency} ${b.total.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`).join(" · ") || "—"}</b>;
+  const b = keyView.balance;
+  const low = b && keyView.minBalance != null && b.total < keyView.minBalance;
+  return (
+    <div className={k.balance}>
+      {b ? <b data-low={low || undefined}>{b.currency} {b.total.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b> : <span className={k.dim}>Belum tercatat</span>}
+      {b && <small className={k.dim}>{dayjs(b.at).locale("id").format("D MMM HH.mm")}</small>}
+      {state === "loading" ? <small className={k.dim}>Memeriksa…</small>
+        : state && "error" in state ? <small className={k.bad} title={state.error}>Gagal cek</small>
+        : state && !state.supported ? <small className={k.dim} title={state.reason}>Lihat di penyedia</small>
+        : <button type="button" className={k.link} onClick={check}><IconRefresh size={13} />Cek sekarang</button>}
+    </div>
+  );
 }
 
 function CopyButton({ id }: { id: string }) {
@@ -53,12 +66,14 @@ export function AiKeys() {
   const set = (patch: Partial<Form>) => setForm((f) => f && { ...f, ...patch });
   const preset = AI_KEY_PROVIDERS.find((p) => p.id === form?.provider) ?? AI_KEY_PROVIDERS[0];
 
-  const edit = (key: AiKeyView) => setForm({ id: key.id, name: key.name, provider: "", baseUrl: key.baseUrl ?? "", apiKey: "", owner: key.owner, isDefault: key.isDefault });
+  const edit = (key: AiKeyView) => setForm({ id: key.id, name: key.name, provider: "", baseUrl: key.baseUrl ?? "", apiKey: "", owner: key.owner, isDefault: key.isDefault,
+    minBalance: key.minBalance, dailyBudget: key.dailyBudget, monthlyBudget: key.monthlyBudget });
   const save = async () => {
     if (!form) return;
     setBusy(true);
     try {
-      const common = { name: form.name, apiKey: form.apiKey, owner: form.owner, isDefault: form.owner === "signalbase" && form.isDefault };
+      const common = { name: form.name, apiKey: form.apiKey, owner: form.owner, isDefault: form.owner === "signalbase" && form.isDefault,
+        minBalance: form.minBalance, dailyBudget: form.dailyBudget, monthlyBudget: form.monthlyBudget };
       if (form.id) await post(`/api/admin/ai-keys/${form.id}`, common, "PATCH");
       else await post("/api/admin/ai-keys", { ...common, kind: preset.kind, baseUrl: preset.id === "custom" ? form.baseUrl : preset.baseUrl });
       notifications.show({ color: "teal", message: form.id ? (form.apiKey ? "Key diganti di semua pemakainya" : "Key disimpan") : "Key ditambahkan" });
@@ -80,6 +95,11 @@ export function AiKeys() {
 
   const keys = list.data?.keys ?? [];
   const platform = list.data?.platform;
+  const held = keys.filter((key) => key.hold);
+  const limitField = (field: keyof AiKeyLimits, label: string, description: string) => form && (
+    <NumberInput label={label} description={description} min={0} decimalScale={2} placeholder="Tanpa batas" value={form[field] ?? ""}
+      onChange={(v) => set({ [field]: v === "" ? null : Number(v) })} />
+  );
   return (
     <section className={c.card} id="keys">
       <header className={c.cardHead}>
@@ -90,13 +110,20 @@ export function AiKeys() {
         <Button variant="primary" size="sm" icon={IconPlus} onClick={() => setForm(blankForm())}>Tambah key</Button>
       </header>
 
+      {held.map((key) => (
+        <p key={key.id} className={k.warn} role="alert">
+          <IconAlertTriangle size={16} />
+          <span>{key.hold} Yang ikut menunggu: {key.uses.map((u) => `${u.projectName} · ${FEATURE_LABEL[u.feature]}`).join(", ") || "belum ada pemakai"}.</span>
+        </p>
+      ))}
+
       {!list.data ? <Skeleton h={120} radius="lg" /> : (
         <div className={k.scroll}>
           <table className={c.table}>
-            <thead><tr><th>Nama</th><th>Pemilik</th><th>Penyedia</th><th>Dipakai oleh</th><th>Saldo</th><th /></tr></thead>
+            <thead><tr><th>Nama</th><th>Pemilik</th><th>Penyedia</th><th>Dipakai oleh</th><th>Saldo</th><th>Biaya (perkiraan)</th><th /></tr></thead>
             <tbody>
               {keys.map((key) => (
-                <tr key={key.id}>
+                <tr key={key.id} data-held={key.hold ? "" : undefined}>
                   <td>
                     <span className={k.name}><IconKey size={14} /><b>{key.name}</b>{key.isDefault && <StatusPill tone="info">Bawaan</StatusPill>}</span>
                     <code className={k.dim}>••••{key.hint}</code>
@@ -106,7 +133,12 @@ export function AiKeys() {
                   <td className={k.uses}>
                     {key.uses.length ? key.uses.map((u) => <span key={`${u.projectId}-${u.feature}`}>{u.projectName} · {FEATURE_LABEL[u.feature]}</span>) : <span className={k.dim}>Belum dipakai</span>}
                   </td>
-                  <td><BalanceCell id={key.id} /></td>
+                  <td><BalanceCell keyView={key} onChecked={list.reload} /></td>
+                  <td className={k.costs}>
+                    <span>Hari ini <b>{usd(key.cost.today)}</b>{key.dailyBudget != null && <> / {usd(key.dailyBudget)}</>}</span>
+                    <span>Bulan ini <b>{usd(key.cost.month)}</b>{key.monthlyBudget != null && <> / {usd(key.monthlyBudget)}</>}</span>
+                    {key.cost.charged30 != null && <span className={k.dim} title="Dari turunnya saldo di penyedia, dibanding perkiraan dari token">30 hari: dipotong {usd(key.cost.charged30)} · tercatat {usd(key.cost.last30)}</span>}
+                  </td>
                   <td className={k.actions}>
                     <CopyButton id={key.id} />
                     <Button size="sm" variant="subtle" iconOnly icon={IconPencil} onClick={() => edit(key)}>Ubah atau ganti key</Button>
@@ -121,16 +153,34 @@ export function AiKeys() {
                   <td><StatusPill tone="success">{OWNER_LABEL.signalbase}</StatusPill></td>
                   <td>Diatur di server</td>
                   <td className={k.uses}>{platform.projects.length ? platform.projects.map((p) => <span key={p}>{p} · Kategorisasi AI</span>) : <span className={k.dim}>Belum dipakai</span>}</td>
-                  <td colSpan={2}><span className={k.dim}>Variabel SIGNALBASE_AI_API_KEY</span></td>
+                  <td colSpan={3}><span className={k.dim}>Variabel SIGNALBASE_AI_API_KEY</span></td>
                 </tr>
               )}
-              {!keys.length && !platform?.hint && <tr><td colSpan={6} className={k.dim}>Belum ada key. Tambahkan key pertama.</td></tr>}
+              {!keys.length && !platform?.hint && <tr><td colSpan={7} className={k.dim}>Belum ada key. Tambahkan key pertama.</td></tr>}
             </tbody>
           </table>
         </div>
       )}
 
-      <Modal opened={!!form} onClose={() => setForm(null)} centered radius={20} title={form?.id ? "Ubah key" : "Tambah key AI"}>
+      {!!list.data?.topUps.length && (
+        <details className={k.history}>
+          <summary>Riwayat isi ulang saldo · 90 hari ({list.data.topUps.length})</summary>
+          <table className={c.table}>
+            <thead><tr><th>Waktu</th><th>Key</th><th>Isi ulang</th><th>Saldo sesudahnya</th></tr></thead>
+            <tbody>
+              {list.data.topUps.map((t) => (
+                <tr key={`${t.keyId}-${t.at}`}>
+                  <td>{dayjs(t.at).locale("id").format("D MMM YYYY HH.mm")}</td><td>{t.keyName}</td>
+                  <td><b>+{t.currency} {t.amount.toFixed(2)}</b></td><td>{t.currency} {t.total.toFixed(2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className={k.dim}>Dibaca dari kenaikan saldo antar pencatatan (tiap jam dan saat dicek). Termasuk kredit gratis dari penyedia.</p>
+        </details>
+      )}
+
+      <Modal opened={!!form} onClose={() => setForm(null)} centered radius={20} size="lg" title={form?.id ? "Ubah key" : "Tambah key AI"}>
         {form && (
           <div className={k.form}>
             <TextInput label="Nama" placeholder="mis. DeepSeek Signalbase" value={form.name} onChange={(e) => set({ name: e.currentTarget.value })} />
@@ -162,6 +212,15 @@ export function AiKeys() {
               description={form.id ? "Key baru langsung dipakai semua proyek dan pengaturan yang memakai key ini." : "Disimpan terenkripsi dan tidak pernah dikirim ke browser."}
               // Not a login field: stop browsers and password managers from filling in the admin password.
               autoComplete="new-password" name="ai-key-secret" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" />
+            <div>
+              <p className={k.label}>Batas untuk semua pemakai key ini</p>
+              <p className={k.dim}>Saat tercapai, kategorisasi, Label AI, dan Ringkasan yang memakai key ini menunggu (tidak dimatikan) dan jalan lagi sendiri.</p>
+            </div>
+            <div className={k.limits}>
+              {limitField("minBalance", "Saldo minimum", "Mata uang penyedia (DeepSeek)")}
+              {limitField("dailyBudget", "Biaya harian (USD)", "Perkiraan dari token, per hari WIB")}
+              {limitField("monthlyBudget", "Biaya bulanan (USD)", "Perkiraan dari token, per bulan")}
+            </div>
             <div className={c.actions}>
               <Button variant="secondary" onClick={() => setForm(null)}>Batal</Button>
               <Button variant="primary" icon={IconCheck} loading={busy} onClick={save}>{form.id ? "Simpan" : "Tambah"}</Button>

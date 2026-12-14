@@ -13,7 +13,7 @@ export async function getSession() {
 export type PanelUser = { id: string; username: string; role: Role };
 
 /** Panel APIs only admins may call (clients see neither money, plans, usage nor other accounts). */
-const ADMIN_ONLY = ["/api/admin/users", "/api/admin/contact", "/api/admin/ai-settings", "/api/admin/ai-keys"];
+const ADMIN_ONLY = ["/api/admin/users", "/api/admin/contact", "/api/admin/ai-settings", "/api/admin/ai-keys", "/api/admin/ai-usage"];
 /** Viewers read like admins but never change anything, see settings, or reveal secrets. */
 const VIEWER_BLOCKED = [...ADMIN_ONLY, "/api/admin/ai-test"];
 /** The only writes a client may make, on a project given to them: label a post, correct its AI category. */

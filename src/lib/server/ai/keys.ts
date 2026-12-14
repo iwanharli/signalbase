@@ -7,6 +7,8 @@ import { labelAiProvider } from "@/lib/ai/labelAi";
 import { prisma } from "../db";
 import { decryptSecret, encryptSecret, secretHint } from "../secrets";
 import { platformKeyHint } from "./platform";
+import { fillUsageKeys, forgetHold, keyHold, usageRows } from "./usage";
+import { balanceSpent, topUps } from "@/lib/ai/usage";
 
 export class AiKeyError extends Error {}
 
@@ -38,20 +40,42 @@ async function uses(): Promise<Map<string, AiKeyUse[]>> {
   return map;
 }
 
+const DAY = 86_400_000;
+const jakartaDay = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+
 export async function listKeys(): Promise<AiKeyList> {
   await importLegacyKeys();
-  const [keys, used, platformProjects] = await Promise.all([
+  const since30 = new Date(Date.now() - 30 * DAY), monthFrom = new Date(`${jakartaDay().slice(0, 7)}-01T00:00:00+07:00`);
+  const [keys, used, platformProjects, usage, balances] = await Promise.all([
     prisma.aiKey.findMany({ orderBy: { name: "asc" } }),
     uses(),
     prisma.classifier.findMany({ where: { providerKind: "signalbase" }, select: { project: { select: { name: true } } } }),
+    usageRows(since30 < monthFrom ? since30 : monthFrom),
+    prisma.aiKeyBalance.findMany({ where: { at: { gte: new Date(Date.now() - 90 * DAY) } }, orderBy: { at: "asc" } }),
   ]);
-  return {
-    keys: keys.map((k) => ({
+  const today = jakartaDay(), month = today.slice(0, 7), day30 = jakartaDay(since30);
+  const views = await Promise.all(keys.map(async (k) => {
+    const rows = usage.filter((r) => r.keyId === k.id);
+    const points = balances.filter((b) => b.keyId === k.id);
+    const latest = points.at(-1);
+    const recent = points.filter((p) => p.at >= since30 && p.currency === latest?.currency);
+    const sum = (f: (day: string) => boolean) => rows.filter((r) => f(r.day)).reduce((t, r) => t + r.cost, 0);
+    return {
       id: k.id, name: k.name, kind: k.kind as AiKeyList["keys"][number]["kind"], baseUrl: k.baseUrl, hint: k.keyHint,
-      owner: k.owner === "signalbase" ? "signalbase" : "own", isDefault: k.isDefault,
+      owner: k.owner === "signalbase" ? "signalbase" as const : "own" as const, isDefault: k.isDefault,
+      minBalance: k.minBalance, dailyBudget: k.dailyBudget, monthlyBudget: k.monthlyBudget,
       updatedAt: k.updatedAt.toISOString(), updatedBy: k.updatedBy, uses: used.get(k.id) ?? [],
-    })),
+      balance: latest ? { currency: latest.currency, total: latest.total, at: latest.at.toISOString() } : null,
+      cost: { today: sum((d) => d === today), month: sum((d) => d.startsWith(month)), last30: sum((d) => d >= day30), charged30: recent.length > 1 ? balanceSpent(recent) : null },
+      hold: await keyHold(k.id),
+    };
+  }));
+  const names = new Map(keys.map((k) => [k.id, k.name]));
+  const ups = keys.flatMap((k) => topUps(balances.filter((b) => b.keyId === k.id)).map((t) => ({ ...t, keyId: k.id, keyName: names.get(k.id)! })));
+  return {
+    keys: views,
     platform: { hint: platformKeyHint(), projects: platformProjects.map((p) => p.project.name) },
+    topUps: ups.sort((a, b) => b.at.localeCompare(a.at)),
   };
 }
 
@@ -69,7 +93,7 @@ export async function createKey(input: AiKeyCreate, username: string) {
     if (input.isDefault) await tx.aiKey.updateMany({ where: { isDefault: true }, data: { isDefault: false } });
     return tx.aiKey.create({ data: {
       name: input.name, kind: input.kind, baseUrl, keyEnc: encryptSecret(input.apiKey), keyHint: secretHint(input.apiKey),
-      owner: input.owner, isDefault: input.isDefault, updatedBy: username,
+      owner: input.owner, isDefault: input.isDefault, minBalance: input.minBalance, dailyBudget: input.dailyBudget, monthlyBudget: input.monthlyBudget, updatedBy: username,
     } });
   });
 }
@@ -80,9 +104,13 @@ export async function updateKey(id: string, input: AiKeyUpdate, username: string
   const problem = input.apiKey ? apiKeyProblem(key.kind, key.baseUrl ?? "", input.apiKey) : null;
   if (problem) throw new AiKeyError(problem);
   const secret = input.apiKey ? { keyEnc: encryptSecret(input.apiKey), keyHint: secretHint(input.apiKey) } : null;
+  forgetHold(id);
   return prisma.$transaction(async (tx) => {
     if (input.isDefault) await tx.aiKey.updateMany({ where: { isDefault: true, id: { not: id } }, data: { isDefault: false } });
-    const row = await tx.aiKey.update({ where: { id }, data: { name: input.name, owner: input.owner, isDefault: input.isDefault, updatedBy: username, ...secret } });
+    const row = await tx.aiKey.update({ where: { id }, data: {
+      name: input.name, owner: input.owner, isDefault: input.isDefault,
+      minBalance: input.minBalance, dailyBudget: input.dailyBudget, monthlyBudget: input.monthlyBudget, updatedBy: username, ...secret,
+    } });
     if (secret) {
       await tx.classifier.updateMany({ where: { providerKeyId: id }, data: { providerKeyEnc: secret.keyEnc, providerKeyHint: secret.keyHint } });
       await tx.classifier.updateMany({ where: { fallbackKeyId: id }, data: { fallbackKeyEnc: secret.keyEnc, fallbackKeyHint: secret.keyHint } });
@@ -108,7 +136,7 @@ let importing: Promise<number> | null = null;
  * The same secret for the same provider becomes one entry. Rows already linked are skipped, so it is safe to run on every list.
  */
 export function importLegacyKeys() {
-  importing ??= runImport().finally(() => { importing = null; });
+  importing ??= runImport().then(async (n) => { await fillUsageKeys(); return n; }).finally(() => { importing = null; });
   return importing;
 }
 

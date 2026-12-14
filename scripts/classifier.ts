@@ -1,16 +1,29 @@
-// Background worker for AI categorisation, the daily Ringkasan AI, the daily executive reports and the issue clusters. Runs as its own process
+// Background worker for AI categorisation, the daily Ringkasan AI, the daily executive reports, the issue clusters and the
+// hourly AI key upkeep (balances, usage tagged with its key). Runs as its own process
 // (PM2 `signalbase-classifier`):
 //   npm run classifier
 import { runDailySummaries } from "../src/lib/server/ai/summary";
 import { runScheduledReports } from "../src/lib/server/report";
 import { runClassifiers } from "../src/lib/server/ai/worker";
 import { runIssueClusters } from "../src/lib/server/issueClusters/worker";
+import { importLegacyKeys } from "../src/lib/server/ai/keys";
+import { recordKeyBalances } from "../src/lib/server/ai/usage";
 
 const INTERVAL_MS = 60_000;
 let stopping = false;
 let summarizing = false;
 let reporting = false;
 let clustering = false;
+let keysCheckedAt = 0;
+
+/** Hourly: keys typed into forms join the list, usage gets its key, and every key's balance is recorded. */
+function keyUpkeep() {
+  if (Date.now() - keysCheckedAt < 60 * 60_000) return;
+  keysCheckedAt = Date.now();
+  importLegacyKeys()
+    .then(() => recordKeyBalances())
+    .catch((error) => console.error("[saldo] run failed:", error));
+}
 
 /** Daily summaries run beside labelling (a run can take minutes), never two at once. */
 function summaries() {
@@ -48,6 +61,7 @@ async function loop() {
     summaries();
     reports();
     issues();
+    keyUpkeep();
     try {
       const count = await runClassifiers();
       if (count) console.log(`[classifier] tick: ${count} classifier(s), ${Math.round((Date.now() - started) / 1000)}s`);

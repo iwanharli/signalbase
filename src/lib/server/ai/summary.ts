@@ -11,6 +11,7 @@ import { buildInput, SYSTEM_PROMPT, type PreviousSummary } from "./summaryInput"
 import { withImageCodes } from "../media/textSignals";
 import { pausedProjects } from "../projectAccess";
 import { findKey } from "./keys";
+import { keyHold } from "./usage";
 import { wellFormed } from "@/lib/ai/clip";
 
 export const BANK_SCOPE = "bank";
@@ -85,7 +86,7 @@ export async function loggedCall(setting: AiSetting, purpose: "summary" | "repor
     data: {
       purpose, scope: scope?.id ?? null, scopeName: scope?.name ?? null, model: setting.providerModel,
       inputTokens: usage.input, cachedTokens: usage.cached, outputTokens: usage.output,
-      cost: callCost(usage, setting), currency: setting.currency, ok, error, ms: Date.now() - started,
+      cost: callCost(usage, setting), currency: setting.currency, ok, error, ms: Date.now() - started, keyId: setting.aiKeyId,
     },
   }).catch((e) => console.warn("[ai-summary] log failed:", (e as Error).message));
   try {
@@ -105,6 +106,12 @@ export async function testSetting(setting: AiSetting) {
   await log(true, null);
   const message = typeof raw === "object" && raw && "pesan" in raw ? String((raw as { pesan: unknown }).pesan).slice(0, 200) : ""; // "pesan": key of the provider's error JSON
   return { ok: true, ms, message, cost: callCost(usage, setting), currency: setting.currency };
+}
+
+/** Why platform AI calls (Ringkasan, reports, issue titles) must wait now: the monthly cap here, or its key's guards. */
+export async function settingHold(setting: AiSetting) {
+  if (setting.monthlyBudget != null && (await monthCost()) >= setting.monthlyBudget) return `batas biaya bulanan ${setting.currency} ${setting.monthlyBudget} tercapai`;
+  return keyHold(setting.aiKeyId);
 }
 
 export async function monthCost() {
@@ -189,8 +196,9 @@ export async function runDailySummaries() {
   });
   let written = 0;
   for (const ref of due) {
-    if (setting.monthlyBudget != null && (await monthCost()) >= setting.monthlyBudget) {
-      console.warn(`[ai-summary] batas biaya bulanan ${setting.currency} ${setting.monthlyBudget} tercapai; ringkasan ditunda.`);
+    const hold = await settingHold(setting);
+    if (hold) {
+      console.warn(`[ai-summary] ${hold}; ringkasan ditunda.`);
       break;
     }
     await writeSummary(setting, ref, day);
