@@ -32,6 +32,52 @@ export function LabelAiSettings({ keyId }: { keyId: string }) {
   );
 }
 
+/** Status card of a project's AI labelling (both views of Label): on/off at once, with the saved settings. */
+export function LabelAiStatus({ keyId, saved, progress, labels, openedAt, onSaved, actions }: {
+  keyId: string; saved: LabelAiSaved | null; progress: LabelAiProgress | null; labels: number; openedAt: number;
+  onSaved: (next: LabelAiSaved) => void; actions?: React.ReactNode;
+}) {
+  const [busy, setBusy] = useState(false);
+  const toggle = async (on: boolean) => {
+    if (!saved) return;
+    setBusy(true);
+    try {
+      const next = (await post(`/api/admin/projects/${keyId}/label-ai`, { provider: saved.provider, model: saved.model, apiKey: "", prompt: saved.prompt, startFrom: saved.startFrom, enabled: on }, "PUT") as LabelAiState).saved!;
+      onSaved(next);
+      notifications.show({ color: "teal", message: on ? "Pelabelan AI dinyalakan" : "Pelabelan AI dijeda" });
+    } catch (err) {
+      notifications.show({ color: "red", message: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const stale = !!saved?.enabled && !!progress && (!progress.lastRunAt || openedAt - Date.parse(progress.lastRunAt) > 10 * 60_000);
+  return (
+    <AiStatusCard title="Pelabelan AI" enabled={saved ? saved.enabled : null} onToggle={toggle} busy={busy}
+      disabledReason={!labels ? "Tambahkan pilihan label di Daftar label sebelum menyalakan pelabelan AI." : undefined}
+      facts={progress ? [
+        saved?.model, `${progress.processed.toLocaleString("id-ID")} post diproses`, `${progress.failed.toLocaleString("id-ID")} gagal`,
+        `hari ini ${progress.todayCount.toLocaleString("id-ID")}`,
+        progress.lastRunAt ? `worker terakhir ${new Date(progress.lastRunAt).toLocaleString("id-ID")}` : "worker belum pernah memproses",
+      ] : []}
+      error={progress?.lastError}
+      warning={stale ? "Pelabelan aktif, tetapi worker tidak terlihat berjalan lebih dari 10 menit. Periksa npm run label-ai." : null}
+      savedNote={saved ? `Terakhir disimpan ${new Date(saved.updatedAt).toLocaleString("id-ID")} oleh ${saved.updatedBy}.` : null}
+      actions={actions} />
+  );
+}
+
+/** The project's AI labelling as fetched for the status card (Daftar & progres). Only for accounts that may change it. */
+export function LabelAiOverview({ keyId, actions }: { keyId: string; actions?: React.ReactNode }) {
+  const settings = useApi<LabelSettings>(`/api/admin/projects/${keyId}/labels`);
+  const stored = useApi<LabelAiState>(settings.data?.canEdit ? `/api/admin/projects/${keyId}/label-ai` : null);
+  const [openedAt] = useState(() => Date.now());
+  if (settings.data && !settings.data.canEdit) return null;
+  if (!settings.data || !stored.data) return <Skeleton h={120} radius={18} />;
+  return <LabelAiStatus keyId={keyId} saved={stored.data.saved} progress={stored.data.progress ?? null} labels={settings.data.options.length}
+    openedAt={openedAt} onSaved={() => stored.reload()} actions={actions} />;
+}
+
 type TestResult = { ok: boolean; ms: number; error?: string };
 
 function LabelAiPanel({ keyId, labels, initial, progress }: { keyId: string; labels: string[]; initial: LabelAiSaved | null; progress: LabelAiProgress | null }) {
@@ -73,20 +119,6 @@ function LabelAiPanel({ keyId, labels, initial, progress }: { keyId: string; lab
       setTesting(false);
     }
   };
-  /** Switches labelling on or off at once, with the saved settings (not what is being edited). */
-  const toggle = async (on: boolean) => {
-    if (!saved) return;
-    setSaving(true);
-    try {
-      const next = (await post(`/api/admin/projects/${keyId}/label-ai`, { provider: saved.provider, model: saved.model, apiKey: "", prompt: saved.prompt, startFrom: saved.startFrom, enabled: on }, "PUT") as LabelAiState).saved!;
-      setSaved(next); setEnabled(next.enabled);
-      notifications.show({ color: "teal", message: on ? "Pelabelan AI dinyalakan" : "Pelabelan AI dijeda" });
-    } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
-    } finally {
-      setSaving(false);
-    }
-  };
   /** Saves the settings; the first save also switches labelling on. */
   const save = async () => {
     setSaving(true);
@@ -109,20 +141,11 @@ function LabelAiPanel({ keyId, labels, initial, progress }: { keyId: string; lab
   };
   const dirty = !!saved && (provider.id !== saved.provider || model.trim() !== saved.model || !!apiKey || edited !== saved.prompt || startFrom !== saved.startFrom);
   const problem = keyProblem ?? (!apiKey && !storedHint ? "Isi API key penyedia AI" : model.trim().length < 2 ? "Isi model AI" : null);
-  const stale = !!saved?.enabled && !!progress && (!progress.lastRunAt || openedAt - Date.parse(progress.lastRunAt) > 10 * 60_000);
 
   return (
     <>
-      <AiStatusCard title="Pelabelan AI" enabled={saved ? enabled : null} onToggle={toggle} busy={busy}
-        disabledReason={!labels.length ? "Tambahkan pilihan label di Daftar label sebelum menyalakan pelabelan AI." : undefined}
-        facts={progress ? [
-          saved?.model, `${progress.processed.toLocaleString("id-ID")} post diproses`, `${progress.failed.toLocaleString("id-ID")} gagal`,
-          `hari ini ${progress.todayCount.toLocaleString("id-ID")}`,
-          progress.lastRunAt ? `worker terakhir ${new Date(progress.lastRunAt).toLocaleString("id-ID")}` : "worker belum pernah memproses",
-        ] : []}
-        error={progress?.lastError}
-        warning={stale ? "Pelabelan aktif, tetapi worker tidak terlihat berjalan lebih dari 10 menit. Periksa npm run label-ai." : null}
-        savedNote={saved ? `Terakhir disimpan ${new Date(saved.updatedAt).toLocaleString("id-ID")} oleh ${saved.updatedBy}.` : null} />
+      <LabelAiStatus keyId={keyId} saved={saved} progress={progress} labels={labels.length} openedAt={openedAt}
+        onSaved={(next) => { setSaved(next); setEnabled(next.enabled); }} />
 
       <AiBlock n={1} icon={IconRobot} title="Penyedia AI" description="Model yang memilih label, khusus proyek ini (DeepSeek atau Grok). API key disimpan terenkripsi.">
         <div className={ai.presets}>

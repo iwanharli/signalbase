@@ -12,9 +12,10 @@ import { keyScopeSchema, labelImpact, type KeyScope } from "@/lib/media/keyScope
 import { formatNumber } from "@/lib/media/labels";
 import { useApi } from "@/lib/useApi";
 import { Button, StatusPill } from "../ui/Button";
-import { BalanceCard } from "../aiUsage/BalanceCard";
-import { ClassifierResults, ProjectClassifier } from "../classifier/ProjectClassifier";
-import { LabelAiSettings } from "../labels/LabelAiSettings";
+import { ClassifierOverview, ClassifierResults, ProjectClassifier } from "../classifier/ProjectClassifier";
+import { LabelAiProgress } from "../labels/LabelAiProgress";
+import { ANY_LABEL } from "@/lib/media/manualLabels";
+import { LabelAiOverview, LabelAiSettings } from "../labels/LabelAiSettings";
 import { useRole } from "../shell/RoleContext";
 import { Segmented } from "../ui/controls";
 import { KeyAccess, type KeyAccessRules } from "./KeyAccess";
@@ -61,49 +62,6 @@ function aiStatus(ai: KeyDetail["classifier"]) {
   if (!ai) return { state: "off", text: "Belum diatur" };
   if (ai.lastError) return { state: "error", text: "Error" };
   return { state: ai.enabled ? "on" : "paused", text: `${ai.enabled ? "Aktif" : "Dijeda"} · ${formatNumber(ai.processed)} item` };
-}
-
-/** Kategorisasi AI → Progres & hasil: status, provider, the provider balance and costs. */
-function AiOverview({ detail, onLabelledOnly, labelledBusy, onSettings }: {
-  detail: KeyDetail; onLabelledOnly: (on: boolean) => void; labelledBusy: boolean; onSettings?: () => void;
-}) {
-  const ai = detail.classifier;
-  if (!ai) {
-    return (
-      <div className={classes.aiEmpty}>
-        <span className={classes.aiEmptyIcon}><IconRobot size={22} /></span>
-        <b>Kategorisasi AI belum diatur</b>
-        <p>Beri setiap post dan berita dalam cakupan proyek ini satu kategori, misalnya 8 Quick Win Kapolri, memakai Claude, DeepSeek, atau penyedia lain.</p>
-        {onSettings && <Button variant="primary" icon={IconRobot} onClick={onSettings}>Siapkan kategorisasi AI</Button>}
-      </div>
-    );
-  }
-  const status = aiStatus(ai);
-  return (
-    <div className={classes.aiOverview}>
-      <div className={classes.aiStrip}>
-        <div className={classes.aiIdentity}>
-          <span className={classes.aiIcon} data-state={status.state}><IconRobot size={18} /></span>
-          <div>
-            <div className={classes.aiTitle}>
-              <b>{ai.providerName}</b>
-              <StatusPill tone={status.state === "on" ? "success" : status.state === "error" ? "danger" : "warning"}>{ai.lastError ? "Error" : ai.enabled ? "Aktif" : "Dijeda"}</StatusPill>
-            </div>
-            <span>{ai.model} · {formatNumber(ai.processed)} item · {ai.lastRunAt ? `jalan ${fromNow(ai.lastRunAt)}` : "belum pernah jalan"}</span>
-          </div>
-        </div>
-        <BalanceCard keyId={detail.id} onDark compact />
-        <div className={classes.aiActions}>
-          <Button size="sm" onDark variant="secondary" icon={IconEye} href={projectPath(detail.id, `/media/${detail.scope.types[0] ?? "social"}`)}>Lihat hasil</Button>
-        </div>
-      </div>
-      {ai.lastError && <div className={classes.warning}><IconAlertTriangle size={17} />{ai.lastError}</div>}
-      <DataToggle title="Hanya yang sudah dikategorisasi" checked={ai.labelledOnly} disabled={!!detail.revokedAt || labelledBusy} onChange={onLabelledOnly}
-        description="Aplikasi dan halaman proyek hanya menerima item yang sudah diberi kategori oleh AI. Tersimpan otomatis." />
-      <BalanceUsage keyId={detail.id} />
-      <AiCosts keyId={detail.id} />
-    </div>
-  );
 }
 
 /** /projects/[id]/settings — a project's settings, grouped in a side sub-menu; each section saves on its own. */
@@ -405,21 +363,43 @@ export function ProjectDetail({ keyId }: { keyId: string }) {
           )}
 
           {tab === "ai" && canEdit && <Segmented<AiView> value={aiView} options={AI_VIEWS} onChange={(v) => setTab("ai", v)} label="Tampilan Kategorisasi AI" />}
-          {tab === "ai" && aiView === "results" && (
-            <SectionPanel icon={IconRobot} title="Kategorisasi AI" description="Setiap item dalam cakupan proyek diberi satu kategori oleh AI, lalu dikirim lewat API sebagai classification. Prompt, kategori, dan penyedia diatur di Pengaturan.">
-              <AiOverview detail={data} labelledBusy={quickBusy} onSettings={canEdit ? () => setTab("ai", "settings") : undefined}
-                onLabelledOnly={(on) => saveNow(`/api/admin/projects/${keyId}/labelled-only`, { value: on }, on ? "Hanya item yang sudah dikategorisasi yang diterima" : "Semua item diterima, juga yang belum dikategorisasi")} />
-            </SectionPanel>
-          )}
-          {tab === "ai" && aiView === "results" && data.classifier?.enabled && <ClassifierResults keyId={data.id} />}
+          {/* Both progress views read the same way: status card, then the feature's own content, then its costs. */}
+          {tab === "ai" && aiView === "results" && <>
+            <ClassifierOverview keyId={data.id} onChanged={detail.reload} readOnly={!canEdit}
+              actions={data.classifier
+                ? <Button size="sm" onDark variant="secondary" icon={IconEye} href={projectPath(data.id, `/media/${data.scope.types[0] ?? "social"}`)}>Lihat hasil</Button>
+                : canEdit && <Button size="sm" variant="primary" icon={IconRobot} onClick={() => setTab("ai", "settings")}>Siapkan kategorisasi AI</Button>} />
+            {data.classifier && (
+              <SectionPanel icon={IconAdjustmentsHorizontal} title="Data di API" description="Apa yang diterima aplikasi dan halaman proyek. Tersimpan otomatis.">
+                <DataToggle title="Hanya yang sudah dikategorisasi" checked={data.classifier.labelledOnly} disabled={revoked || quickBusy || !canEdit}
+                  onChange={(on) => saveNow(`/api/admin/projects/${keyId}/labelled-only`, { value: on }, on ? "Hanya item yang sudah dikategorisasi yang diterima" : "Semua item diterima, juga yang belum dikategorisasi")}
+                  description="Aplikasi dan halaman proyek hanya menerima item yang sudah diberi kategori oleh AI. Mati: item yang belum diproses ikut, dengan classification kosong." />
+              </SectionPanel>
+            )}
+            {data.classifier?.enabled && <ClassifierResults keyId={data.id} />}
+            {data.classifier && canEdit && (
+              <>{/* Already cards of their own ("Penggunaan saldo", "Biaya AI proyek"). */}
+                <BalanceUsage keyId={data.id} />
+                <AiCosts keyId={data.id} />
+              </>
+            )}
+          </>}
           {tab === "ai" && aiView === "settings" && <ProjectClassifier keyId={data.id} onSaved={detail.reload} />}
 
           {tab === "labels" && canEdit && <Segmented<LabelView> value={labelView} options={LABEL_VIEWS} onChange={(v) => setTab("labels", v)} label="Tampilan Label" />}
-          {tab === "labels" && labelView === "list" && (
-            <SectionPanel icon={IconTags} title="Label" description="Pilihan label yang diberikan pada tiap post atau berita proyek ini, oleh admin atau pelabelan AI. Terpisah dari kategorisasi AI.">
-              <ManualLabelSettings keyId={data.id} resultType={data.scope.types[0] ?? "social"} />
+          {tab === "labels" && labelView === "list" && <>
+            {canEdit && (
+              <LabelAiOverview keyId={data.id}
+                actions={<Button size="sm" onDark variant="secondary" icon={IconEye} href={`${projectPath(data.id, `/media/${data.scope.types[0] ?? "social"}`)}?label=${ANY_LABEL}&analyzed=&relevance=`}>Lihat hasil</Button>} />
+            )}
+            <SectionPanel icon={IconTags} title="Daftar label" description="Pilihan label yang diberikan pada tiap post atau berita proyek ini, oleh admin atau pelabelan AI. Terpisah dari kategorisasi AI.">
+              <ManualLabelSettings keyId={data.id} />
             </SectionPanel>
-          )}
+            {canEdit && <LabelAiProgress keyId={data.id} />}
+            {canEdit && (
+              <BalanceUsage keyId={data.id} labelling />
+            )}
+          </>}
           {tab === "labels" && labelView === "ai" && <LabelAiSettings keyId={data.id} />}
 
           {tab === "access" && (

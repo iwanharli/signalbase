@@ -16,7 +16,7 @@ export function AiBlock({ n, icon, title, description, children }: { n: number; 
 }
 
 /** On/off (saved at once), what the worker did, and who saved the settings last. `facts` are short phrases. */
-export function AiStatusCard({ title, enabled, onToggle, busy, disabledReason, facts, error, warning, side, savedNote }: {
+export function AiStatusCard({ title, enabled, onToggle, busy, disabledReason, facts, error, warning, side, actions, savedNote }: {
   title: string;
   /** null: not set up yet. */
   enabled: boolean | null;
@@ -29,11 +29,13 @@ export function AiStatusCard({ title, enabled, onToggle, busy, disabledReason, f
   warning?: string | null;
   /** Right side, e.g. the provider balance. */
   side?: React.ReactNode;
+  /** Buttons at the far right, e.g. "Lihat hasil". */
+  actions?: React.ReactNode;
   savedNote?: string | null;
 }) {
   const shown = facts.filter(Boolean);
   return (
-    <SectionPanel icon={IconRobot} title={title} description={enabled === null ? "Belum diatur. Isi pengaturan di bawah lalu simpan." : "Nyala atau jeda langsung tersimpan."}>
+    <SectionPanel icon={IconRobot} title={title} description={enabled === null ? "Belum diatur." : "Nyala atau jeda langsung tersimpan."}>
       <div className={classes.aiStatus}>
         <div className={classes.aiStatusMain}>
           <StatusPill tone={enabled === null ? "neutral" : error ? "danger" : enabled ? "success" : "warning"}>
@@ -43,7 +45,7 @@ export function AiStatusCard({ title, enabled, onToggle, busy, disabledReason, f
             color="violet" size="md" label={enabled ? "Nyala" : "Mati"} aria-label={`${title}: nyala atau jeda`} />
           {shown.length > 0 && <span className={classes.aiStatusFacts}>{shown.join(" · ")}</span>}
         </div>
-        {side}
+        {(side || actions) && <div className={classes.aiStatusMain}>{side}{actions}</div>}
       </div>
       {disabledReason && enabled !== null && <p className={classes.stepHint}>{disabledReason}</p>}
       {error && <div className={classes.warning}><IconAlertTriangle size={17} />{error}</div>}

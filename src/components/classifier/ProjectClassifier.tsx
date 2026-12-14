@@ -19,6 +19,7 @@ import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Button } from "../ui/Button";
 import { BalanceCard } from "../aiUsage/BalanceCard";
 import { AiBlock, AiDangerZone, AiSaveRow, AiStatusCard } from "../projects/AiSettingsFrame";
+import { Skeleton } from "@mantine/core";
 
 dayjs.extend(relativeTime);
 
@@ -184,6 +185,45 @@ function storedDraft(c: ClassifierState | null): ClassifierDraft {
     : emptyDraft();
 }
 
+/** Status card of a project's AI categorisation (both views of Kategorisasi AI): on/off at once, with the saved settings. */
+export function ClassifierStatus({ keyId, data, onChanged, actions, readOnly }: {
+  keyId: string; data: Response | null; onChanged: () => void; actions?: React.ReactNode; readOnly?: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const state = data?.classifier ?? null;
+  const toggle = async (on: boolean) => {
+    if (!state) return;
+    setBusy(true);
+    try {
+      await post(`/api/admin/projects/${keyId}/classifier`, { ...storedDraft(state), enabled: on }, "PUT");
+      notifications.show({ color: "teal", message: on ? "Kategorisasi AI dilanjutkan" : "Kategorisasi AI dijeda" });
+      onChanged();
+    } catch (err) {
+      notifications.show({ color: "red", message: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const results = data?.counts.reduce((sum, c) => sum + c.n, 0) ?? 0;
+  const todayCount = state && state.todayDate === today() ? state.todayCount : 0;
+  return (
+    <AiStatusCard title="Kategorisasi AI" enabled={state ? state.enabled : null} onToggle={toggle} busy={busy}
+      disabledReason={data?.key.revokedAt ? "Proyek sudah dicabut." : readOnly ? "Hanya admin yang dapat menyalakan atau menjeda." : undefined}
+      facts={state ? [
+        state.provider.model, `${formatNumber(results)} item dikategorikan`, `hari ini ${formatNumber(todayCount)}`,
+        state.lastRunAt ? `jalan ${dayjs(state.lastRunAt).locale("id").fromNow()}` : "belum pernah jalan",
+      ] : []}
+      error={state?.lastError} side={state ? <BalanceCard keyId={keyId} onDark compact /> : undefined} actions={actions} />
+  );
+}
+
+/** The project's AI categorisation as fetched for the status card (Progres & hasil). */
+export function ClassifierOverview({ keyId, onChanged, actions, readOnly }: { keyId: string; onChanged: () => void; actions?: React.ReactNode; readOnly?: boolean }) {
+  const data = useApi<Response>(`/api/admin/projects/${keyId}/classifier`);
+  if (!data.data) return <Skeleton h={120} radius={18} />;
+  return <ClassifierStatus keyId={keyId} data={data.data} onChanged={() => { data.reload(); onChanged(); }} actions={actions} readOnly={readOnly} />;
+}
+
 /** AI categorisation settings of a project; on the project settings page (Kategorisasi AI → Pengaturan), whose header and
  *  Progres & hasil view show the status and progress. */
 export function ProjectClassifier({ keyId, onSaved }: { keyId: string; onSaved?: () => void }) {
@@ -226,24 +266,6 @@ export function ProjectClassifier({ keyId, onSaved }: { keyId: string; onSaved?:
     const results = data.data?.counts.reduce((sum, c) => sum + c.n, 0) ?? 0;
     if (changes.length && results > 0) return setRestart({ changes, results, run: () => persist(next) });
     return persist(next);
-  };
-
-  /** Switches categorisation on or off at once, with the saved settings (not what is being edited). */
-  const toggle = async (on: boolean) => {
-    const stored = data.data?.classifier;
-    if (!stored) return;
-    setBusy(true);
-    try {
-      await post(`/api/admin/projects/${keyId}/classifier`, { ...storedDraft(stored), enabled: on }, "PUT");
-      setDraft((d) => d && { ...d, enabled: on });
-      notifications.show({ color: "teal", message: on ? "Kategorisasi AI dilanjutkan" : "Kategorisasi AI dijeda" });
-      data.reload();
-      onSaved?.();
-    } catch (err) {
-      notifications.show({ color: "red", message: (err as Error).message });
-    } finally {
-      setBusy(false);
-    }
   };
 
   const persist = async (next: ClassifierDraft) => {
@@ -292,7 +314,6 @@ export function ProjectClassifier({ keyId, onSaved }: { keyId: string; onSaved?:
   // Unsaved: anything but the on/off switch differs from what is stored, or a new API key was typed.
   const comparable = (d: ClassifierDraft | null) => d && JSON.stringify({ ...d, enabled: null, labelledOnly: null, provider: { ...d.provider, apiKey: "" }, fallback: d.fallback && { ...d.fallback, apiKey: "" } });
   const dirty = !!draft && !!state && (comparable(draft) !== comparable(storedDraft(state)) || !!draft.provider.apiKey || !!draft.fallback?.apiKey);
-  const todayCount = state && state.todayDate === today() ? state.todayCount : 0;
 
   return (
     <div className={classes.page}>
@@ -304,13 +325,7 @@ export function ProjectClassifier({ keyId, onSaved }: { keyId: string; onSaved?:
 
       {!draft ? <EditorSkeleton /> : (
         <>
-          <AiStatusCard title="Kategorisasi AI" enabled={state ? state.enabled : null} onToggle={toggle} busy={busy}
-            disabledReason={key?.revokedAt ? "Proyek sudah dicabut." : undefined}
-            facts={state ? [
-              `${state.provider.model}`, `${formatNumber(results)} item dikategorikan`, `hari ini ${formatNumber(todayCount)}`,
-              state.lastRunAt ? `jalan ${dayjs(state.lastRunAt).locale("id").fromNow()}` : "belum pernah jalan",
-            ] : []}
-            error={state?.lastError} side={state ? <BalanceCard keyId={keyId} onDark compact /> : undefined} />
+          <ClassifierStatus keyId={keyId} data={data.data ?? null} onChanged={() => { data.reload(); onSaved?.(); }} />
           <ClassifierEditor draft={draft} onChange={setDraft} storedKeyHint={state?.provider.apiKeyHint} fallbackKeyHint={state?.fallback?.apiKeyHint}
             projectId={keyId} types={types} showLabelledOnly={false}
             block={({ key: k, icon, title, description, children }) => <AiBlock key={k} n={BLOCK_ORDER.indexOf(k) + 1} icon={icon} title={title} description={description}>{children}</AiBlock>} />

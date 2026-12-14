@@ -5,15 +5,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Modal, Skeleton } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconAlertTriangle, IconArrowBackUp, IconArrowRight, IconEye, IconRobot, IconChevronDown, IconChevronUp, IconDeviceFloppy, IconPlus, IconTag, IconTrash } from "@tabler/icons-react";
+import { IconAlertTriangle, IconArrowBackUp, IconChevronDown, IconChevronUp, IconDeviceFloppy, IconPlus, IconTag, IconTrash } from "@tabler/icons-react";
 import { post } from "@/lib/api-client";
-import type { MediaType } from "@/lib/media/types";
-import { ANY_LABEL, labelColor, MAX_LABEL_LENGTH, MAX_LABELS, normalizeLabels, type LabelRename, type LabelSettings } from "@/lib/media/manualLabels";
+import { labelColor, MAX_LABEL_LENGTH, MAX_LABELS, normalizeLabels, type LabelRename, type LabelSettings } from "@/lib/media/manualLabels";
 import { useApi } from "@/lib/useApi";
 import { Button } from "../ui/Button";
-import { LabelAiProgress } from "./LabelAiProgress";
-import { BalanceUsage } from "../aiUsage/BalanceUsage";
-import { projectPath, projectSettingsPath } from "@/lib/activeProject";
 import c from "./manualLabelSettings.module.css";
 
 type Row = { id: number; original: string | null; name: string; removed: boolean };
@@ -24,7 +20,7 @@ const colorVar = (options: string[], label: string) => `var(--mantine-color-${la
 
 const REFRESH_MS = 30_000;
 
-export function ManualLabelSettings({ keyId, resultType }: { keyId: string; resultType: MediaType }) {
+export function ManualLabelSettings({ keyId }: { keyId: string }) {
   const settings = useApi<LabelSettings>(`/api/admin/projects/${keyId}/labels`);
   const [rows, setRows] = useState<Row[]>([]);
   const [draft, setDraft] = useState("");
@@ -116,16 +112,6 @@ export function ManualLabelSettings({ keyId, resultType }: { keyId: string; resu
   const preview = names.find(Boolean);
   return (
     <div className={c.root}>
-      {canEdit && (
-        <div className={c.aiLink}>
-          <IconRobot size={18} />
-          <span><b>Pelabelan AI</b><small>AI memilih label untuk tiap post secara otomatis</small></span>
-          {/* Every labelled item: the page's default "analysed" and "relevant" filters would hide some, so both are cleared. */}
-          <Button size="sm" variant="secondary" icon={IconEye} href={`${projectPath(keyId, `/media/${resultType}`)}?label=${ANY_LABEL}&analyzed=&relevance=`}>Lihat hasil</Button>
-          <Button size="sm" variant="primary" iconRight={IconArrowRight} href={projectSettingsPath(keyId, "labels")}>Atur pelabelan AI</Button>
-        </div>
-      )}
-
       <div className={c.stats}>
         <div><b>{saved.length}</b><span>pilihan label</span></div>
         <div><b>{total.toLocaleString("id-ID")}</b><span>post diberi label</span></div>
@@ -207,9 +193,7 @@ export function ManualLabelSettings({ keyId, resultType }: { keyId: string; resu
         </div>
       )}
 
-      {canEdit && <div className={c.usage}><BalanceUsage keyId={keyId} labelling /></div>}
 
-      {canEdit && <LabelAiProgress keyId={keyId} />}
 
       <Modal opened={!!confirming} onClose={() => !busy && setConfirming(null)} centered radius="lg" size="sm"
         title={<span className={c.warnTitle}><IconAlertTriangle size={18} />Hapus label yang sedang dipakai?</span>}>
