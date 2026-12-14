@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { notifications } from "@mantine/notifications";
-import { IconAlertTriangle, IconCheck, IconClock, IconPlayerPause, IconPlayerPlay, IconRobot, IconTrash } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck, IconClock, IconTrash } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import "dayjs/locale/id";
 import relativeTime from "dayjs/plugin/relativeTime";
@@ -16,6 +16,9 @@ import classes from "./projectClassifier.module.css";
 import { RestartConfirm, type RestartRequest } from "./RestartConfirm";
 import { ReviewPanel } from "./ReviewPanel";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { Button } from "../ui/Button";
+import { BalanceCard } from "../aiUsage/BalanceCard";
+import { AiBlock, AiDangerZone, AiSaveRow, AiStatusCard } from "../projects/AiSettingsFrame";
 
 dayjs.extend(relativeTime);
 
@@ -170,6 +173,17 @@ export function ClassifierResults({ keyId }: { keyId: string }) {
   );
 }
 
+/** The editor blocks in page order (their numbers). */
+const BLOCK_ORDER = ["provider", "instructions", "data", "cost"];
+
+/** The editor's draft for stored settings (API keys blank: an empty key keeps the stored one), or a new one. */
+function storedDraft(c: ClassifierState | null): ClassifierDraft {
+  return c
+    ? { provider: { kind: c.provider.kind, baseUrl: c.provider.baseUrl ?? "", model: c.provider.model, apiKey: "" },
+        fallback: c.fallback ? { kind: c.fallback.kind, baseUrl: c.fallback.baseUrl ?? "", model: c.fallback.model, apiKey: "" } : null, enabled: c.enabled, prompt: c.prompt, categories: c.categories, onlineCategories: c.onlineCategories ?? null, labelledOnly: c.labelledOnly ?? false, minBalance: c.minBalance ?? null, dailyBudget: c.dailyBudget ?? null, startFrom: c.startFrom ?? null }
+    : emptyDraft();
+}
+
 /** AI categorisation settings of a project; on the project settings page (Kategorisasi AI → Pengaturan), whose header and
  *  Progres & hasil view show the status and progress. */
 export function ProjectClassifier({ keyId, onSaved }: { keyId: string; onSaved?: () => void }) {
@@ -182,11 +196,7 @@ export function ProjectClassifier({ keyId, onSaved }: { keyId: string; onSaved?:
   // Seed the editor once from the stored settings.
   useEffect(() => {
     if (!data.data || draft) return;
-    const c = data.data.classifier;
-    setDraft(c
-      ? { provider: { kind: c.provider.kind, baseUrl: c.provider.baseUrl ?? "", model: c.provider.model, apiKey: "" },
-          fallback: c.fallback ? { kind: c.fallback.kind, baseUrl: c.fallback.baseUrl ?? "", model: c.fallback.model, apiKey: "" } : null, enabled: c.enabled, prompt: c.prompt, categories: c.categories, onlineCategories: c.onlineCategories ?? null, labelledOnly: c.labelledOnly ?? false, minBalance: c.minBalance ?? null, dailyBudget: c.dailyBudget ?? null, startFrom: c.startFrom ?? null }
-      : emptyDraft());
+    setDraft(storedDraft(data.data.classifier));
   }, [data.data, draft]);
 
   // Progress moves in the background; refresh it while the page is open.
@@ -198,7 +208,9 @@ export function ProjectClassifier({ keyId, onSaved }: { keyId: string; onSaved?:
 
   const save = async (patch: Partial<ClassifierDraft> = {}) => {
     if (!draft) return;
-    const next = { ...draft, ...patch };
+    // On/off and "only categorised" have their own switches, saved at once: keep what is stored.
+    const current = data.data?.classifier;
+    const next = { ...draft, ...(current ? { enabled: current.enabled, labelledOnly: current.labelledOnly ?? false } : {}), ...patch };
     const problems = draftProblems(next, !!data.data?.classifier);
     if (problems.length) return notifications.show({ color: "red", message: problems[0] });
     const stored = data.data?.classifier;
@@ -216,12 +228,30 @@ export function ProjectClassifier({ keyId, onSaved }: { keyId: string; onSaved?:
     return persist(next);
   };
 
+  /** Switches categorisation on or off at once, with the saved settings (not what is being edited). */
+  const toggle = async (on: boolean) => {
+    const stored = data.data?.classifier;
+    if (!stored) return;
+    setBusy(true);
+    try {
+      await post(`/api/admin/projects/${keyId}/classifier`, { ...storedDraft(stored), enabled: on }, "PUT");
+      setDraft((d) => d && { ...d, enabled: on });
+      notifications.show({ color: "teal", message: on ? "Kategorisasi AI dilanjutkan" : "Kategorisasi AI dijeda" });
+      data.reload();
+      onSaved?.();
+    } catch (err) {
+      notifications.show({ color: "red", message: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const persist = async (next: ClassifierDraft) => {
     const stored = data.data?.classifier;
     setBusy(true);
     try {
       await post(`/api/admin/projects/${keyId}/classifier`, next, "PUT");
-      setDraft(next);
+      setDraft({ ...next, provider: { ...next.provider, apiKey: "" }, fallback: next.fallback && { ...next.fallback, apiKey: "" } });
       const title = stored ? "Pengaturan disimpan" : "Kategorisasi AI diaktifkan";
       const id = notifications.show({ color: "teal", title, message: "Menghitung data yang akan dikategorikan…", loading: true, autoClose: false });
       api<Estimate>(estimateUrl(keyId, next.startFrom))
@@ -258,48 +288,40 @@ export function ProjectClassifier({ keyId, onSaved }: { keyId: string; onSaved?:
   const state = data.data?.classifier;
   const types = key?.scope.types.length ? key.scope.types : [...MEDIA_TYPES];
 
+  const results = data.data?.counts.reduce((sum, c) => sum + c.n, 0) ?? 0;
+  // Unsaved: anything but the on/off switch differs from what is stored, or a new API key was typed.
+  const comparable = (d: ClassifierDraft | null) => d && JSON.stringify({ ...d, enabled: null, labelledOnly: null, provider: { ...d.provider, apiKey: "" }, fallback: d.fallback && { ...d.fallback, apiKey: "" } });
+  const dirty = !!draft && !!state && (comparable(draft) !== comparable(storedDraft(state)) || !!draft.provider.apiKey || !!draft.fallback?.apiKey);
+  const todayCount = state && state.todayDate === today() ? state.todayCount : 0;
+
   return (
     <div className={classes.page}>
       <RestartConfirm request={restart} onClose={() => setRestart(null)} loading={busy} />
       <ConfirmDialog opened={confirmRemove} onClose={() => setConfirmRemove(false)} onConfirm={remove} loading={busy} icon={IconTrash}
         title="Matikan kategorisasi AI?" confirmLabel="Matikan & hapus"
-        description={<>Semua hasil kategorisasi untuk proyek ini ({formatNumber(data.data?.counts.reduce((sum, c) => sum + c.n, 0) ?? 0)} item) dihapus dan pengaturan penyedia AI dilepas. Data di bank sumber tidak berubah.</>} />
+        description={<>Semua hasil kategorisasi untuk proyek ini ({formatNumber(results)} item) dihapus dan pengaturan penyedia AI dilepas. Data di bank sumber tidak berubah.</>} />
       {key?.revokedAt && <div className={classes.error}><IconAlertTriangle size={16} />Proyek ini sudah dicabut, kategorisasi tidak berjalan.</div>}
 
-      <div className={classes.layout} data-single={state ? true : undefined}>
-        <section className={classes.editorCard}>
-          {!draft ? <EditorSkeleton /> : (
-            <>
-              <ClassifierEditor draft={draft} onChange={setDraft} storedKeyHint={state?.provider.apiKeyHint} fallbackKeyHint={state?.fallback?.apiKeyHint} projectId={keyId} types={types} />
-              <footer className={classes.actions}>
-                {state && (
-                  <>
-                    <button type="button" className={classes.ghost} onClick={() => setConfirmRemove(true)} disabled={busy}><IconTrash size={15} />Matikan &amp; hapus hasil</button>
-                    <button type="button" className={classes.ghost} onClick={() => save({ enabled: !state.enabled })} disabled={busy}>
-                      {state.enabled ? <><IconPlayerPause size={15} />Jeda</> : <><IconPlayerPlay size={15} />Lanjutkan</>}
-                    </button>
-                  </>
-                )}
-                <button type="button" className={classes.primary} onClick={() => save()} disabled={busy || !!key?.revokedAt}>
-                  {busy ? "Menyimpan…" : state ? "Simpan pengaturan" : "Aktifkan kategorisasi"}
-                </button>
-              </footer>
-            </>
+      {!draft ? <EditorSkeleton /> : (
+        <>
+          <AiStatusCard title="Kategorisasi AI" enabled={state ? state.enabled : null} onToggle={toggle} busy={busy}
+            disabledReason={key?.revokedAt ? "Proyek sudah dicabut." : undefined}
+            facts={state ? [
+              `${state.provider.model}`, `${formatNumber(results)} item dikategorikan`, `hari ini ${formatNumber(todayCount)}`,
+              state.lastRunAt ? `jalan ${dayjs(state.lastRunAt).locale("id").fromNow()}` : "belum pernah jalan",
+            ] : []}
+            error={state?.lastError} side={state ? <BalanceCard keyId={keyId} onDark compact /> : undefined} />
+          <ClassifierEditor draft={draft} onChange={setDraft} storedKeyHint={state?.provider.apiKeyHint} fallbackKeyHint={state?.fallback?.apiKeyHint}
+            projectId={keyId} types={types} showLabelledOnly={false}
+            block={({ key: k, icon, title, description, children }) => <AiBlock key={k} n={BLOCK_ORDER.indexOf(k) + 1} icon={icon} title={title} description={description}>{children}</AiBlock>} />
+          <AiSaveRow dirty={dirty} first={!state} busy={busy} problem={key?.revokedAt ? "Proyek sudah dicabut" : null}
+            onReset={() => setDraft(storedDraft(state ?? null))} onSave={() => save()} />
+          {state && (
+            <AiDangerZone title="Matikan & hapus hasil" text={`Menghapus ${formatNumber(results)} hasil kategorisasi dan melepas pengaturan penyedia AI. Data di bank sumber tidak berubah.`}
+              action={<Button variant="danger" icon={IconTrash} disabled={busy} onClick={() => setConfirmRemove(true)}>Matikan &amp; hapus</Button>} />
           )}
-        </section>
-
-        {!state && (
-          <aside className={classes.side}>
-            {!data.data ? <ProgressSkeleton /> : (
-              <div className={classes.idle}>
-                <IconRobot size={26} />
-                <b>Belum aktif</b>
-                <p>Pilih penyedia, tulis prompt dan kategori (atau pakai preset 8 Quick Win), lalu aktifkan. Worker mulai memproses dalam satu menit.</p>
-              </div>
-            )}
-          </aside>
-        )}
-      </div>
+        </>
+      )}
     </div>
   );
 }

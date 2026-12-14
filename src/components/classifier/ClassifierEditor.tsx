@@ -1,9 +1,9 @@
 "use client";
 // Editor for a key's AI categorisation: its own AI provider and key, prompt, categories.
 // Used on the create-key wizard and on a key's AI settings page.
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Loader, NumberInput, PasswordInput, Switch, Textarea, TextInput } from "@mantine/core";
-import { IconBrandX, IconCalendarEvent, IconShieldDollar, IconWorld, IconCheck, IconChevronDown, IconCopy, IconPlayerPlay, IconPlus, IconRobot, IconShieldLock, IconSparkles, IconTrash, IconX } from "@tabler/icons-react";
+import { type Icon, IconBrandX, IconCalendar, IconCalendarEvent, IconShieldDollar, IconWorld, IconCheck, IconChevronDown, IconCopy, IconPlayerPlay, IconPlus, IconRobot, IconShieldLock, IconSparkles, IconTrash, IconX } from "@tabler/icons-react";
 import { api, post } from "@/lib/api-client";
 import { notifications } from "@mantine/notifications";
 import { formatNumber } from "@/lib/media/labels";
@@ -167,10 +167,12 @@ function CopyProviderKey({ projectId, slot }: { projectId: string; slot: "primar
 }
 
 /** Provider, model, endpoint and API key of one key's categorisation, with a connection test. */
-function ProviderFields({ provider, onChange, storedKeyHint, projectId, slot = "primary" }: {
+function ProviderFields({ provider, onChange, storedKeyHint, projectId, slot = "primary", noHead }: {
   provider: ProviderDraft; onChange: (p: ProviderDraft) => void; storedKeyHint?: string | null; projectId?: string | null;
   /** Which stored key the test and copy button use when the key field is empty. */
   slot?: "primary" | "fallback";
+  /** Inside a block already titled "Penyedia AI". */
+  noHead?: boolean;
 }) {
   const role = useRole();
   const [test, setTest] = useState<TestResult | null>(null);
@@ -192,7 +194,7 @@ function ProviderFields({ provider, onChange, storedKeyHint, projectId, slot = "
 
   return (
     <div className={classes.provider}>
-      {slot === "primary" && <div className={classes.providerHead}><IconRobot size={15} />Penyedia AI<small>Khusus proyek ini · API key disimpan terenkripsi</small></div>}
+      {slot === "primary" && !noHead && <div className={classes.providerHead}><IconRobot size={15} />Penyedia AI<small>Khusus proyek ini · API key disimpan terenkripsi</small></div>}
       <div className={classes.presets}>
         {/* User accounts may only use the public providers; custom endpoints are refused on the server too. */}
         {PROVIDER_PRESETS.filter((p) => (role === "admin" || p.id !== "custom") && (slot === "primary" || p.id !== "signalbase")).map((p) => (
@@ -234,7 +236,11 @@ function ProviderFields({ provider, onChange, storedKeyHint, projectId, slot = "
   );
 }
 
-export function ClassifierEditor({ draft, onChange, storedKeyHint, fallbackKeyHint, projectId, types }: {
+/** Frames one group of editor fields: Penyedia AI, Instruksi, Data, Biaya. */
+export type EditorBlock = (b: { key: string; icon: Icon; title: string; description: string; children: React.ReactNode }) => React.ReactNode;
+const plainBlock: EditorBlock = ({ key, children }) => <Fragment key={key}>{children}</Fragment>;
+
+export function ClassifierEditor({ draft, onChange, storedKeyHint, fallbackKeyHint, projectId, types, block = plainBlock, showLabelledOnly = true }: {
   draft: ClassifierDraft;
   onChange: (draft: ClassifierDraft) => void;
   /** Last four characters of the saved provider key, when editing. */
@@ -245,99 +251,105 @@ export function ClassifierEditor({ draft, onChange, storedKeyHint, fallbackKeyHi
   projectId?: string | null;
   /** Media types in the key's scope, for the prompt test. */
   types?: ("social" | "online")[];
+  /** How each group of fields is framed; the project page puts each in a numbered card (AiBlock). */
+  block?: EditorBlock;
+  /** The "only categorised" switch; the project page has it in Progres & hasil instead, saved at once. */
+  showLabelledOnly?: boolean;
 }) {
   const [categoryTab, setCategoryTab] = useState<"social" | "online">("social");
   const update = (patch: Partial<ClassifierDraft>) => onChange({ ...draft, ...patch });
   const inputClasses = { input: classes.input, label: classes.label, description: classes.description };
 
-  return (
-    <div className={classes.editor}>
-      <ProviderFields provider={draft.provider} onChange={(provider) => update({ provider })} storedKeyHint={storedKeyHint} projectId={projectId} />
+  const blocks = [
+    block({ key: "provider", icon: IconRobot, title: "Penyedia AI", description: "Model yang memberi kategori, khusus proyek ini. API key disimpan terenkripsi.", children: <>
+        <ProviderFields provider={draft.provider} onChange={(provider) => update({ provider })} storedKeyHint={storedKeyHint} projectId={projectId} noHead={block !== plainBlock} />
+        <div className={classes.sameToggle}>
+          <Switch checked={!!draft.fallback} onChange={(e) => update({ fallback: e.currentTarget.checked ? providerFromPreset("claude") : null })} color="violet" size="md"
+            label="Penyedia cadangan"
+            description={draft.fallback
+              ? "Dipakai otomatis untuk batch yang gagal di penyedia utama (error server, balasan kosong, waktu habis)."
+              : "Opsional. Aktifkan bila penyedia utama sering gagal; butuh API key penyedia lain."}
+            classNames={{ label: classes.switchLabel, description: classes.switchDescription }} />
+          {draft.fallback && (
+            <div className={classes.fallbackFields}>
+              <ProviderFields provider={draft.fallback} onChange={(fallback) => update({ fallback })} storedKeyHint={fallbackKeyHint} projectId={projectId} slot="fallback" />
+            </div>
+          )}
+        </div>
+    </> }),
+    block({ key: "instructions", icon: IconSparkles, title: "Instruksi", description: "Prompt dan daftar kategori. Mengubahnya mengulang kategorisasi dari awal.", children: <>
+        <div className={classes.presetBar}>
+          <span><IconSparkles size={14} />Mulai dari preset</span>
+          <button type="button" onClick={() => update({ prompt: QUICK_WIN_PRESET.prompt, categories: QUICK_WIN_PRESET.categories.map((c) => ({ ...c })),
+            onlineCategories: draft.onlineCategories && QUICK_WIN_PRESET.categories.map((c) => ({ ...c })) })}>
+            8 Quick Win Kapolri
+          </button>
+        </div>
 
-      <div className={classes.sameToggle}>
-        <Switch checked={!!draft.fallback} onChange={(e) => update({ fallback: e.currentTarget.checked ? providerFromPreset("claude") : null })} color="violet" size="md"
-          label="Penyedia cadangan"
-          description={draft.fallback
-            ? "Dipakai otomatis untuk batch yang gagal di penyedia utama (error server, balasan kosong, waktu habis)."
-            : "Opsional. Aktifkan bila penyedia utama sering gagal; butuh API key penyedia lain."}
-          classNames={{ label: classes.switchLabel, description: classes.switchDescription }} />
-        {draft.fallback && (
-          <div className={classes.fallbackFields}>
-            <ProviderFields provider={draft.fallback} onChange={(fallback) => update({ fallback })} storedKeyHint={fallbackKeyHint} projectId={projectId} slot="fallback" />
-          </div>
+        <Textarea classNames={inputClasses} label="Prompt" description="Instruksi untuk AI. Daftar kategori dan format jawaban ditambahkan otomatis."
+          autosize minRows={4} maxRows={12} value={draft.prompt} onChange={(e) => update({ prompt: e.currentTarget.value })}
+          placeholder="mis. Klasifikasikan post tentang kepolisian ke dalam program prioritas berikut…" />
+
+        <div className={classes.sameToggle}>
+          <Switch checked={draft.onlineCategories === null} onChange={(e) => update({ onlineCategories: e.currentTarget.checked ? null : draft.categories.map((c) => ({ ...c })) })}
+            color="violet" size="md" label="Kategori media online sama dengan media sosial"
+            description={draft.onlineCategories === null ? "Satu daftar kategori dipakai untuk kedua jenis media." : "Media sosial dan media online punya daftar kategori sendiri."}
+            classNames={{ label: classes.switchLabel, description: classes.switchDescription }} />
+        </div>
+
+        {draft.onlineCategories === null ? (
+          <CategoryList categories={draft.categories} onChange={(categories) => update({ categories })} />
+        ) : (
+          <>
+            <div className={classes.typeTabs} role="tablist">
+              {(["social", "online"] as const).map((t) => (
+                <button key={t} type="button" role="tab" aria-selected={categoryTab === t} data-active={categoryTab === t || undefined} onClick={() => setCategoryTab(t)}>
+                  {t === "social" ? "Media sosial" : "Media online"}<b>{(t === "social" ? draft.categories : draft.onlineCategories!).length}</b>
+                </button>
+              ))}
+            </div>
+            {categoryTab === "social"
+              ? <CategoryList key="social" categories={draft.categories} onChange={(categories) => update({ categories })} />
+              : <CategoryList key="online" categories={draft.onlineCategories} onChange={(onlineCategories) => update({ onlineCategories })} />}
+          </>
         )}
-      </div>
 
-
-      <RangeField value={draft.startFrom} onChange={(startFrom) => update({ startFrom })} projectId={projectId} />
-
-      <div className={classes.sameToggle}>
-        <Switch checked={draft.labelledOnly} onChange={(e) => update({ labelledOnly: e.currentTarget.checked })} color="violet" size="md"
-          label="Tampilkan hanya yang sudah dikategorisasi AI"
-          description={draft.labelledOnly
-            ? "API hanya mengirim item yang sudah diberi kategori (termasuk \"Tidak termasuk\"). Item yang belum diproses disembunyikan sampai selesai."
-            : "API mengirim semua item dalam cakupan; item yang belum diproses punya classification: null."}
-          classNames={{ label: classes.switchLabel, description: classes.switchDescription }} />
-      </div>
-
-      <div className={classes.range}>
-        <div className={classes.rangeHead}>
-          <span><IconShieldDollar size={14} />Batas biaya</span>
-          <small>Kategorisasi dijeda otomatis bila salah satu batas tercapai.</small>
-        </div>
-        <div className={classes.guardFields}>
-          <NumberInput classNames={inputClasses} label="Jeda bila saldo di bawah" description="Kosongkan untuk tanpa batas" prefix="US$ " decimalScale={2} min={0} step={0.5}
-            value={draft.minBalance ?? ""} onChange={(v) => update({ minBalance: v === "" ? null : Number(v) })} />
-          <NumberInput classNames={inputClasses} label="Batas pemakaian per hari" description="Kosongkan untuk tanpa batas" prefix="US$ " decimalScale={2} min={0} step={0.5}
-            value={draft.dailyBudget ?? ""} onChange={(v) => update({ dailyBudget: v === "" ? null : Number(v) })} />
-        </div>
-        <p className={classes.hint}>Memakai saldo yang dicatat dari penyedia, jadi hanya berlaku untuk penyedia yang saldonya bisa dicek (saat ini DeepSeek).</p>
-      </div>
-
-      <div className={classes.presetBar}>
-        <span><IconSparkles size={14} />Mulai dari preset</span>
-        <button type="button" onClick={() => update({ prompt: QUICK_WIN_PRESET.prompt, categories: QUICK_WIN_PRESET.categories.map((c) => ({ ...c })),
-          onlineCategories: draft.onlineCategories && QUICK_WIN_PRESET.categories.map((c) => ({ ...c })) })}>
-          8 Quick Win Kapolri
-        </button>
-      </div>
-
-      <Textarea classNames={inputClasses} label="Prompt" description="Instruksi untuk AI. Daftar kategori dan format jawaban ditambahkan otomatis."
-        autosize minRows={4} maxRows={12} value={draft.prompt} onChange={(e) => update({ prompt: e.currentTarget.value })}
-        placeholder="mis. Klasifikasikan post tentang kepolisian ke dalam program prioritas berikut…" />
-
-      <div className={classes.sameToggle}>
-        <Switch checked={draft.onlineCategories === null} onChange={(e) => update({ onlineCategories: e.currentTarget.checked ? null : draft.categories.map((c) => ({ ...c })) })}
-          color="violet" size="md" label="Kategori media online sama dengan media sosial"
-          description={draft.onlineCategories === null ? "Satu daftar kategori dipakai untuk kedua jenis media." : "Media sosial dan media online punya daftar kategori sendiri."}
-          classNames={{ label: classes.switchLabel, description: classes.switchDescription }} />
-      </div>
-
-      {draft.onlineCategories === null ? (
-        <CategoryList categories={draft.categories} onChange={(categories) => update({ categories })} />
-      ) : (
-        <>
-          <div className={classes.typeTabs} role="tablist">
-            {(["social", "online"] as const).map((t) => (
-              <button key={t} type="button" role="tab" aria-selected={categoryTab === t} data-active={categoryTab === t || undefined} onClick={() => setCategoryTab(t)}>
-                {t === "social" ? "Media sosial" : "Media online"}<b>{(t === "social" ? draft.categories : draft.onlineCategories!).length}</b>
-              </button>
-            ))}
+        {projectId && <PromptPreview projectId={projectId} draft={draft} types={types ?? ["social", "online"]} />}
+        <p className={classes.hint}>
+          Data dikategorikan dari yang terbaru mundur ke tanggal mulai, sekitar 100 item per menit. Memajukan tanggal mulai tidak menghapus hasil; memundurkannya melanjutkan ke data yang lebih lama.
+          Mengubah prompt, kategori, penyedia, atau model akan mengulang kategorisasi dari awal; mengganti API key saja tidak.
+        </p>
+    </> }),
+    block({ key: "data", icon: IconCalendar, title: "Data", description: "Item mana yang dikategorikan dan apa yang dikirim lewat API.", children: <>
+        <RangeField value={draft.startFrom} onChange={(startFrom) => update({ startFrom })} projectId={projectId} />
+      {showLabelledOnly && (
+          <div className={classes.sameToggle}>
+            <Switch checked={draft.labelledOnly} onChange={(e) => update({ labelledOnly: e.currentTarget.checked })} color="violet" size="md"
+              label="Tampilkan hanya yang sudah dikategorisasi AI"
+              description={draft.labelledOnly
+                ? "API hanya mengirim item yang sudah diberi kategori (termasuk \"Tidak termasuk\"). Item yang belum diproses disembunyikan sampai selesai."
+                : "API mengirim semua item dalam cakupan; item yang belum diproses punya classification: null."}
+              classNames={{ label: classes.switchLabel, description: classes.switchDescription }} />
           </div>
-          {categoryTab === "social"
-            ? <CategoryList key="social" categories={draft.categories} onChange={(categories) => update({ categories })} />
-            : <CategoryList key="online" categories={draft.onlineCategories} onChange={(onlineCategories) => update({ onlineCategories })} />}
-        </>
       )}
-
-      {projectId && <PromptPreview projectId={projectId} draft={draft} types={types ?? ["social", "online"]} />}
-
-      <p className={classes.hint}>
-        Data dikategorikan dari yang terbaru mundur ke tanggal mulai, sekitar 100 item per menit. Memajukan tanggal mulai tidak menghapus hasil; memundurkannya melanjutkan ke data yang lebih lama.
-        Mengubah prompt, kategori, penyedia, atau model akan mengulang kategorisasi dari awal; mengganti API key saja tidak.
-      </p>
-    </div>
-  );
+    </> }),
+    block({ key: "cost", icon: IconShieldDollar, title: "Biaya", description: "Kategorisasi memakai kredit API key penyedia Anda.", children: <>
+        <div className={classes.range}>
+          <div className={classes.rangeHead}>
+            <span><IconShieldDollar size={14} />Batas biaya</span>
+            <small>Kategorisasi dijeda otomatis bila salah satu batas tercapai.</small>
+          </div>
+          <div className={classes.guardFields}>
+            <NumberInput classNames={inputClasses} label="Jeda bila saldo di bawah" description="Kosongkan untuk tanpa batas" prefix="US$ " decimalScale={2} min={0} step={0.5}
+              value={draft.minBalance ?? ""} onChange={(v) => update({ minBalance: v === "" ? null : Number(v) })} />
+            <NumberInput classNames={inputClasses} label="Batas pemakaian per hari" description="Kosongkan untuk tanpa batas" prefix="US$ " decimalScale={2} min={0} step={0.5}
+              value={draft.dailyBudget ?? ""} onChange={(v) => update({ dailyBudget: v === "" ? null : Number(v) })} />
+          </div>
+          <p className={classes.hint}>Memakai saldo yang dicatat dari penyedia, jadi hanya berlaku untuk penyedia yang saldonya bisa dicek (saat ini DeepSeek).</p>
+        </div>
+    </> }),
+  ];
+  return <div className={classes.editor}>{blocks}</div>;
 }
 
 /** Editable list of categories: collapsed rows that expand to code, name, and description. */

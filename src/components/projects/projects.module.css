@@ -370,3 +370,8 @@
     background: var(--mantine-color-orange-light);
     border-color: color-mix(in srgb, var(--mantine-color-orange-5) 35%, transparent)
 }
+
+/* AI settings status card (AiSettingsFrame). */
+.aiStatus { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.aiStatusMain { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }
+.aiStatusFacts { font-size: 13px; color: rgba(255,255,255,.7); }

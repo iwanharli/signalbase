@@ -2,8 +2,8 @@
 // AI labelling settings of a project (Label → Pelabelan AI on the project settings page), saved per project.
 // The label worker (npm run label-ai) does the labelling; progress is as of page load.
 import { useState } from "react";
-import { PasswordInput, Skeleton, Switch, Textarea, TextInput } from "@mantine/core";
-import { IconCheck, IconX, IconDeviceFloppy, IconPlayerPlay, IconRefresh, IconRobot, IconShieldLock, IconTags } from "@tabler/icons-react";
+import { PasswordInput, Skeleton, Textarea, TextInput } from "@mantine/core";
+import { IconCalendar, IconCheck, IconShieldDollar, IconX, IconPlayerPlay, IconRefresh, IconRobot, IconShieldLock, IconTags } from "@tabler/icons-react";
 import { defaultLabelPrompt, syncLabelList, type LabelSettings } from "@/lib/media/manualLabels";
 import { useApi } from "@/lib/useApi";
 import { notifications } from "@mantine/notifications";
@@ -12,6 +12,7 @@ import { apiKeyProblem } from "@/lib/ai/classifier";
 import { LABEL_AI_PROVIDERS, labelAiProvider, type LabelAiProgress, type LabelAiSaved, type LabelAiState } from "@/lib/ai/labelAi";
 import { daysAgo, RangeField } from "../classifier/ClassifierEditor";
 import { Button } from "../ui/Button";
+import { AiBlock, AiSaveRow, AiStatusCard } from "../projects/AiSettingsFrame";
 import ai from "../classifier/classifierEditor.module.css";
 import card from "../classifier/projectClassifier.module.css";
 
@@ -72,10 +73,25 @@ function LabelAiPanel({ keyId, labels, initial, progress }: { keyId: string; lab
       setTesting(false);
     }
   };
+  /** Switches labelling on or off at once, with the saved settings (not what is being edited). */
+  const toggle = async (on: boolean) => {
+    if (!saved) return;
+    setSaving(true);
+    try {
+      const next = (await post(`/api/admin/projects/${keyId}/label-ai`, { provider: saved.provider, model: saved.model, apiKey: "", prompt: saved.prompt, startFrom: saved.startFrom, enabled: on }, "PUT") as LabelAiState).saved!;
+      setSaved(next); setEnabled(next.enabled);
+      notifications.show({ color: "teal", message: on ? "Pelabelan AI dinyalakan" : "Pelabelan AI dijeda" });
+    } catch (err) {
+      notifications.show({ color: "red", message: (err as Error).message });
+    } finally {
+      setSaving(false);
+    }
+  };
+  /** Saves the settings; the first save also switches labelling on. */
   const save = async () => {
     setSaving(true);
     try {
-      const next = (await post(`/api/admin/projects/${keyId}/label-ai`, { provider: provider.id, model, apiKey, prompt: edited, startFrom, enabled }, "PUT") as LabelAiState).saved!;
+      const next = (await post(`/api/admin/projects/${keyId}/label-ai`, { provider: provider.id, model, apiKey, prompt: edited, startFrom, enabled: saved ? enabled : true }, "PUT") as LabelAiState).saved!;
       setSaved(next); setEnabled(next.enabled); setModel(next.model); setEdited(next.prompt); setApiKey("");
       notifications.show({ color: "teal", message: "Pengaturan AI label disimpan" });
     } catch (err) {
@@ -85,85 +101,77 @@ function LabelAiPanel({ keyId, labels, initial, progress }: { keyId: string; lab
     }
   };
   const inputs = { input: ai.input, label: ai.label, description: ai.description };
-  const switches = { label: ai.switchLabel, description: ai.switchDescription };
+  const reset = () => {
+    if (!saved) return;
+    const stored = labelAiProvider(saved.provider);
+    setProvider(stored.webSearch ? stored : LABEL_AI_PROVIDERS[0]); setModel(saved.model); setApiKey(""); setTest(null);
+    setEdited(saved.prompt == null ? null : syncLabelList(saved.prompt, labels)); setStartFrom(saved.startFrom);
+  };
+  const dirty = !!saved && (provider.id !== saved.provider || model.trim() !== saved.model || !!apiKey || edited !== saved.prompt || startFrom !== saved.startFrom);
+  const problem = keyProblem ?? (!apiKey && !storedHint ? "Isi API key penyedia AI" : model.trim().length < 2 ? "Isi model AI" : null);
+  const stale = !!saved?.enabled && !!progress && (!progress.lastRunAt || openedAt - Date.parse(progress.lastRunAt) > 10 * 60_000);
 
   return (
-    <section className={card.editorCard}>
-      <div className={ai.editor}>
-        <p className={ai.platformNote} role="note">
-          <IconRobot size={15} />Saat aktif, AI memberi label otomatis dan <b>memakai kredit API key Anda</b>. Setiap post yang mendapat label <b>selalu dicari sumbernya di internet</b> (satu panggilan tambahan per post). Hasilnya dugaan yang perlu diperiksa; post yang labelnya sudah diubah orang tidak disentuh AI.
-        </p>
+    <>
+      <AiStatusCard title="Pelabelan AI" enabled={saved ? enabled : null} onToggle={toggle} busy={busy}
+        disabledReason={!labels.length ? "Tambahkan pilihan label di Daftar label sebelum menyalakan pelabelan AI." : undefined}
+        facts={progress ? [
+          saved?.model, `${progress.processed.toLocaleString("id-ID")} post diproses`, `${progress.failed.toLocaleString("id-ID")} gagal`,
+          `hari ini ${progress.todayCount.toLocaleString("id-ID")}`,
+          progress.lastRunAt ? `worker terakhir ${new Date(progress.lastRunAt).toLocaleString("id-ID")}` : "worker belum pernah memproses",
+        ] : []}
+        error={progress?.lastError}
+        warning={stale ? "Pelabelan aktif, tetapi worker tidak terlihat berjalan lebih dari 10 menit. Periksa npm run label-ai." : null}
+        savedNote={saved ? `Terakhir disimpan ${new Date(saved.updatedAt).toLocaleString("id-ID")} oleh ${saved.updatedBy}.` : null} />
 
-        <div className={ai.provider}>
-          <div className={ai.providerHead}><IconRobot size={15} />Penyedia AI<small>DeepSeek atau Grok · khusus proyek ini</small></div>
-          <div className={ai.presets}>
-            {LABEL_AI_PROVIDERS.map((p) => (
-              <button key={p.id} type="button" disabled={busy || !p.webSearch} title={p.webSearch ? undefined : "Belum tersedia: pencarian sumbernya belum dibuat"} aria-pressed={p.id === provider.id} data-active={p.id === provider.id || undefined} onClick={() => pickProvider(p)}>{p.label}{p.webSearch ? "" : " · belum tersedia"}</button>
-            ))}
-          </div>
-          <div className={ai.row}>
-            <TextInput classNames={inputs} label="Model" value={model} disabled={busy} onChange={(e) => { setModel(e.currentTarget.value); setTest(null); }} placeholder={provider.model} description={`Nama model sesuai dokumentasi ${provider.vendor}`} />
-            <TextInput classNames={inputs} label="Base URL" value={provider.baseUrl} readOnly description="Terkunci" />
-          </div>
-          <PasswordInput classNames={{ ...inputs, innerInput: ai.innerInput }} label="API key penyedia AI" value={apiKey} disabled={busy}
-            onChange={(e) => { setApiKey(e.currentTarget.value); setTest(null); }} placeholder={storedHint ? `Tersimpan ••••${storedHint} — kosongkan bila tidak diganti` : `Tempel API key ${provider.vendor}`}
-            description="Disimpan terenkripsi, khusus proyek ini." leftSection={<IconShieldLock size={15} />} error={keyProblem}
-            // Not a login field: stop browsers and password managers from filling in the admin password.
-            autoComplete="new-password" name="ai-label-api-key" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" />
-          <div className={ai.testRow}>
-            <Button size="sm" onDark variant="secondary" icon={IconPlayerPlay} onClick={runTest} loading={testing}
-              disabled={!ready || saving}>{testing ? "Menguji…" : "Uji koneksi"}</Button>
-            {test && (
-              <span className={ai.testResult} data-ok={test.ok || undefined} role="status">
-                {test.ok ? <><IconCheck size={14} />Terhubung · {(test.ms / 1000).toFixed(1)} detik · model menjawab JSON</> : <><IconX size={14} />{test.error}</>}
-              </span>
-            )}
-          </div>
+      <AiBlock n={1} icon={IconRobot} title="Penyedia AI" description="Model yang memilih label, khusus proyek ini (DeepSeek atau Grok). API key disimpan terenkripsi.">
+        <div className={ai.presets}>
+          {LABEL_AI_PROVIDERS.map((p) => (
+            <button key={p.id} type="button" disabled={busy || !p.webSearch} title={p.webSearch ? undefined : "Belum tersedia: pencarian sumbernya belum dibuat"} aria-pressed={p.id === provider.id} data-active={p.id === provider.id || undefined} onClick={() => pickProvider(p)}>{p.label}{p.webSearch ? "" : " · belum tersedia"}</button>
+          ))}
         </div>
-
-        <div className={ai.provider}>
-          <div className={ai.providerHead}><IconTags size={15} />Prompt<small>Panduan untuk AI saat memilih label</small></div>
-          <Textarea classNames={inputs} label="Instruksi untuk AI" autosize minRows={3} value={edited ?? defaultLabelPrompt(labels)} onChange={(e) => setEdited(e.currentTarget.value)}
-            description={edited === null ? "Disusun otomatis dari pilihan label proyek ini. Bisa diedit; tambahkan arti tiap label agar AI lebih terarah. Format jawaban diatur sistem." : saved?.prompt != null && edited !== saved.prompt && edited === syncLabelList(saved.prompt, labels)
-              ? "Daftar \"Pilihan label\" disesuaikan dengan label proyek. Klik Simpan agar tersimpan."
-              : "Sudah diedit. Daftar di bawah \"Pilihan label:\" tetap mengikuti label proyek; bagian lain tidak diubah. Format jawaban diatur sistem."}
-            placeholder="Tambahkan pilihan label untuk menyusun instruksi bawaan." />
-          {edited !== null && (
-            <div className={ai.testRow}><Button size="sm" onDark variant="secondary" icon={IconRefresh} onClick={() => setEdited(null)}>Buat ulang dari label</Button></div>
+        <div className={ai.row}>
+          <TextInput classNames={inputs} label="Model" value={model} disabled={busy} onChange={(e) => { setModel(e.currentTarget.value); setTest(null); }} placeholder={provider.model} description={`Nama model sesuai dokumentasi ${provider.vendor}`} />
+          <TextInput classNames={inputs} label="Base URL" value={provider.baseUrl} readOnly description="Terkunci" />
+        </div>
+        <PasswordInput classNames={{ ...inputs, innerInput: ai.innerInput }} label="API key penyedia AI" value={apiKey} disabled={busy}
+          onChange={(e) => { setApiKey(e.currentTarget.value); setTest(null); }} placeholder={storedHint ? `Tersimpan ••••${storedHint} — kosongkan bila tidak diganti` : `Tempel API key ${provider.vendor}`}
+          description="Disimpan terenkripsi, khusus proyek ini." leftSection={<IconShieldLock size={15} />} error={keyProblem}
+          // Not a login field: stop browsers and password managers from filling in the admin password.
+          autoComplete="new-password" name="ai-label-api-key" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" />
+        <div className={ai.testRow}>
+          <Button size="sm" onDark variant="secondary" icon={IconPlayerPlay} onClick={runTest} loading={testing}
+            disabled={!ready || saving}>{testing ? "Menguji…" : "Uji koneksi"}</Button>
+          {test && (
+            <span className={ai.testResult} data-ok={test.ok || undefined} role="status">
+              {test.ok ? <><IconCheck size={14} />Terhubung · {(test.ms / 1000).toFixed(1)} detik · model menjawab JSON</> : <><IconX size={14} />{test.error}</>}
+            </span>
           )}
         </div>
+      </AiBlock>
 
-        <div className={ai.sameToggle}>
-          <Switch checked={enabled} onChange={(e) => setEnabled(e.currentTarget.checked)} disabled={busy} color="violet" size="md" label="Aktifkan pelabelan AI"
-            description={`${enabled ? "AI melabeli post dalam rentang data, lalu post baru berkala." : "Mati: tidak ada post baru yang dikirim ke AI."} Berlaku setelah disimpan.`} classNames={switches} />
-        </div>
-
-        {progress && saved && (
-          <div className={ai.provider}>
-            <div className={ai.providerHead}><IconRobot size={15} />Progres<small>Saat halaman dibuka</small></div>
-            <p className={ai.platformNote}>
-              {progress.processed.toLocaleString("id-ID")} post diproses · {progress.failed.toLocaleString("id-ID")} kegagalan · hari ini {progress.todayCount.toLocaleString("id-ID")} dikirim ·
-              {" "}token masuk {progress.inputTokens.toLocaleString("id-ID")}, keluar {progress.outputTokens.toLocaleString("id-ID")} ·
-              {" "}{progress.lastRunAt ? `worker terakhir ${new Date(progress.lastRunAt).toLocaleString("id-ID")}` : "worker belum pernah memproses proyek ini"}
-            </p>
-            {progress.lastError && <p className={ai.testResult} role="alert"><IconX size={14} />{progress.lastError}</p>}
-            {initial?.enabled && (!progress.lastRunAt || openedAt - Date.parse(progress.lastRunAt) > 10 * 60_000) && (
-              <p className={ai.testResult} role="alert"><IconX size={14} />Pelabelan aktif, tetapi worker tidak terlihat berjalan lebih dari 10 menit. Periksa npm run label-ai.</p>
-            )}
-          </div>
+      <AiBlock n={2} icon={IconTags} title="Instruksi" description="Panduan untuk AI saat memilih label. Pilihan labelnya diatur di Daftar label.">
+        <Textarea classNames={inputs} label="Instruksi untuk AI" autosize minRows={3} value={edited ?? defaultLabelPrompt(labels)} onChange={(e) => setEdited(e.currentTarget.value)}
+          description={edited === null ? "Disusun otomatis dari pilihan label proyek ini. Bisa diedit; tambahkan arti tiap label agar AI lebih terarah. Format jawaban diatur sistem." : saved?.prompt != null && edited !== saved.prompt
+            ? "Daftar \"Pilihan label\" disesuaikan dengan label proyek. Klik Simpan agar tersimpan."
+            : "Sudah diedit. Daftar di bawah \"Pilihan label:\" tetap mengikuti label proyek; bagian lain tidak diubah. Format jawaban diatur sistem."}
+          placeholder="Tambahkan pilihan label untuk menyusun instruksi bawaan." />
+        {edited !== null && (
+          <div className={ai.testRow}><Button size="sm" onDark variant="secondary" icon={IconRefresh} onClick={() => setEdited(null)}>Buat ulang dari label</Button></div>
         )}
+      </AiBlock>
 
+      <AiBlock n={3} icon={IconCalendar} title="Data" description="Post mana yang dilabeli. Post yang labelnya sudah diubah orang tidak disentuh AI.">
         <RangeField value={startFrom} onChange={setStartFrom} defaultChoice={initial ? undefined : "7"} />
+      </AiBlock>
 
-        <div className={ai.sameToggle}>
-          <Switch checked={false} disabled color="violet" size="md" label="Tampilkan hanya yang sudah diberi label" description="Tersedia setelah AI bisa memberi label." classNames={switches} />
-        </div>
+      <AiBlock n={4} icon={IconShieldDollar} title="Biaya" description="Pelabelan memakai kredit API key penyedia Anda.">
+        <p className={ai.platformNote} role="note">
+          <IconRobot size={15} />Setiap post yang mendapat label <b>selalu dicari sumbernya di internet</b> (satu panggilan tambahan per post). Hasilnya dugaan yang perlu diperiksa. Batas biaya otomatis belum tersedia untuk pelabelan AI; pantau pemakaian di Daftar label.
+        </p>
+      </AiBlock>
 
-        <div className={ai.testRow}>
-          <Button size="sm" variant="primary" icon={IconDeviceFloppy} onClick={save} loading={saving} disabled={!ready || testing}>{saving ? "Menyimpan…" : "Simpan pengaturan AI"}</Button>
-          {saved && <span className={ai.platformNote}>Terakhir disimpan {new Date(saved.updatedAt).toLocaleString("id-ID")} oleh {saved.updatedBy}</span>}
-        </div>
-      </div>
-    </section>
+      <AiSaveRow dirty={dirty} first={!saved} busy={saving} problem={dirty || !saved ? problem : null} onReset={reset} onSave={save} />
+    </>
   );
 }

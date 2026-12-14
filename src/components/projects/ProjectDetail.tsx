@@ -50,7 +50,7 @@ const OLD_TABS: Record<string, Tab> = { overview: "keywords", identity: "general
 type AiView = "results" | "settings";
 type LabelView = "list" | "ai";
 const AI_VIEWS = [{ value: "results", label: "Progres & hasil" }, { value: "settings", label: "Pengaturan" }] as const;
-const LABEL_VIEWS = [{ value: "list", label: "Daftar label" }, { value: "ai", label: "Pelabelan AI" }] as const;
+const LABEL_VIEWS = [{ value: "list", label: "Daftar & progres" }, { value: "ai", label: "Pengaturan AI" }] as const;
 /** Sections with their own draft, each saved with its own button. */
 type DraftSection = "general" | "keywords" | "scope";
 
