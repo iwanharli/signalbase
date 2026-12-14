@@ -1,9 +1,8 @@
 // Copy and lists for the public landing page. Edit text here; the section components only lay it out.
 import {
   IconBrandFacebook, IconBrandInstagram, IconBrandThreads, IconBrandTiktok, IconBrandX, IconBrandYoutube,
-  IconHelpCircle, IconKey, IconLayersIntersect, IconPlugConnected, IconSearch, IconSparkles, IconTag, IconWorldWww,
+  IconHelpCircle, IconKey, IconLayersIntersect, IconPlugConnected, IconSearch, IconSparkles, IconWorldWww,
 } from "@tabler/icons-react";
-import { PRICING_PUBLIC } from "../pricing/plans";
 
 /** Public address of the site, used in code examples. */
 export const SITE_URL = "https://signalbase.kecup.in";
@@ -13,17 +12,15 @@ export const NAV_LINKS = [
   { href: "/features", label: "Fitur", icon: IconSparkles },
   { href: "/integration", label: "Integrasi", icon: IconPlugConnected },
   { href: "/solutions", label: "Solusi", icon: IconLayersIntersect },
-  { href: "/pricing", label: "Harga", icon: IconTag },
   { href: "/faq", label: "FAQ", icon: IconHelpCircle },
-].filter((l) => PRICING_PUBLIC || l.href !== "/pricing");
+];
 
 /** Home page cards that lead to the detailed pages. */
 export const EXPLORE = [
   { href: "/features", icon: IconSparkles, label: "FITUR", title: "Dari eksplorasi sampai kategorisasi AI.", text: "Pencarian, filter, analisis emosi dan isi, serta kategori AI yang Anda tentukan sendiri." },
   { href: "/integration", icon: IconPlugConnected, label: "INTEGRASI", title: "Data yang sama, langsung di aplikasi Anda.", text: "API JSON dengan cakupan per proyek: daftar konten, ringkasan, dan tren kategori." },
   { href: "/solutions", icon: IconLayersIntersect, label: "SOLUSI", title: "Untuk humas, layanan publik, dan produk.", text: "Contoh cara organisasi memakai Signalbase untuk pertanyaan yang berbeda." },
-  { href: "/pricing", icon: IconKey, label: "HARGA", title: "Mulai dengan trial 7 hari.", text: "Pilih Starter, Pro, atau Instansi sesuai jumlah isu dan kebutuhan analisis Anda." },
-].filter((e) => PRICING_PUBLIC || e.href !== "/pricing");
+];
 
 export const HERO_TRUST = ["Sosial & berita", "AI sesuai kebutuhan", "Siap diintegrasikan"] as const;
 

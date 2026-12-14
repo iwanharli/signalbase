@@ -3,7 +3,7 @@ import Link from "next/link";
 import { IconArrowRight, IconArrowUpRight, IconBolt, IconCheck, IconChevronDown, IconCode, IconSearch, IconShieldCheck, IconSparkles } from "@tabler/icons-react";
 import { AI_POINTS, AI_PROVIDERS, EXPLORE, FAQS, FEATURES, HERO_TRUST, SOURCES, STEPS } from "./content";
 import { Brand, Floaters, SectionTitle, SignalWave } from "./decor";
-import { BROCHURE_FILENAME, BROCHURE_URL, PRICING_PUBLIC } from "../pricing/plans";
+import { BROCHURE_FILENAME, BROCHURE_URL } from "./brochure";
 import { ProductPreview } from "./preview/ProductPreview";
 import { UseCases } from "./UseCases";
 import c from "./landing.module.css";
@@ -186,7 +186,7 @@ export function Cta() {
       <h2>Informasi terus bergerak. <br /><em>Pemahaman Anda juga.</em></h2>
       <p>Mulai jelajahi data. Temukan konteks yang relevan. <br />Bangun pengalaman yang lebih berarti dengan Signalbase.</p>
       <div className={c.ctaButtons}>
-        <Link href="/register?plan=trial" className={c.primary}>Mulai trial 7 hari <IconArrowUpRight size={18} /></Link>
+        <Link href="/register" className={c.primary}>Daftar sekarang <IconArrowUpRight size={18} /></Link>
         <Link href="/login" className={c.ctaGhost}>Saya sudah punya akun</Link>
       </div>
       <Link href="/#platform" className={c.ctaSmall}>Lihat pratinjau produk ↑</Link>
@@ -201,7 +201,7 @@ export function LandingFooter() {
         <Link href="/" aria-label="Signalbase beranda"><Brand /></Link>
         <p>Media intelligence. <br />Connected to your world.</p>
       </div>
-      <div><b>Platform</b><Link href="/features">Fitur</Link><Link href="/integration">Integrasi API</Link><Link href="/solutions">Solusi</Link>{PRICING_PUBLIC && <Link href="/pricing">Harga</Link>}</div>
+      <div><b>Platform</b><Link href="/features">Fitur</Link><Link href="/integration">Integrasi API</Link><Link href="/solutions">Solusi</Link></div>
       <div><b>Jelajahi</b><Link href="/faq">Pertanyaan umum</Link><Link href="/login">Masuk</Link><Link href="/register">Daftar</Link><Link href="/docs">Dokumentasi ↗</Link><a href={BROCHURE_URL} download={BROCHURE_FILENAME}>Product knowledge (PDF)</a></div>
       <div className={c.footerBottom}>
         <span>© {new Date().getFullYear()} Signalbase.</span>

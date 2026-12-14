@@ -1,6 +1,5 @@
 
-// Plan limits enforced by the panel and API. Keep in line with what /pricing promises
-// (src/components/pricing/plans.ts); null means no limit.
+// Plan limits enforced by the panel and API; null means no limit.
 
 // Since 2026-11-26 Signalbase offers one plan, Instansi, sold by an admin after approving the sign-up: projects are set
 // up by admins, so plans carry no limits. The types stay for the code that reads them.
@@ -26,10 +25,6 @@ export type PlanLimits = {
 
 const NO_LIMITS: PlanLimits = { keys: null, keywordsPerKey: null, historyDays: null, callsPerDay: null, aiPostsPerMonth: null, ownAiKey: true, analysis: "full" };
 export const PLAN_LIMITS: Record<PlanId, PlanLimits> = { instansi: NO_LIMITS };
-
-export const PLAN_LABEL: Record<PlanId, string> = { instansi: "Instansi" };
-
-export const isPlanId = (v: unknown): v is PlanId => typeof v === "string" && (PLAN_IDS as readonly string[]).includes(v);
 
 /** No plan limits any more (see above). */
 export function limitsFor(plan?: string | null): PlanLimits {

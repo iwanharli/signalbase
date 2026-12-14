@@ -39,7 +39,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           <Link href="/" aria-label="Beranda Signalbase" style={{ color: "inherit", textDecoration: "none", alignSelf: "flex-start" }}><Logo /></Link>
           <div>
             <Title order={2} fz={24}>{register ? "Buat akun Signalbase" : "Masuk ke Signalbase"}</Title>
-            <Text c="dimmed" fz={14} mt={4}>{register ? "Langganan Instansi. Tim kami meninjau pendaftaran Anda, lalu menyiapkan proyek pemantauan sesuai kebutuhan instansi." : "Pantau media sosial dan berita untuk instansi Anda."}</Text>
+            <Text c="dimmed" fz={14} mt={4}>{register ? "Tim kami meninjau pendaftaran Anda, lalu menyiapkan proyek pemantauan sesuai kebutuhan instansi." : "Pantau media sosial dan berita untuk instansi Anda."}</Text>
           </div>
           {pending ? (
             <Alert color="teal" variant="light" title="Pendaftaran terkirim">

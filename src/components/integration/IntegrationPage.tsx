@@ -2,16 +2,14 @@
 // Endpoints, parameters, fields and errors come from src/lib/media/apiReference.ts, shared with the panel docs.
 import Link from "next/link";
 import {
-  IconAlertTriangle, IconArrowUpRight, IconBellRinging, IconBolt, IconChartBar, IconCheck, IconDatabase, IconKey, IconListDetails,
+  IconAlertTriangle, IconBellRinging, IconBolt, IconChartBar, IconCheck, IconDatabase, IconKey, IconListDetails,
   IconLock, IconPlugConnected, IconRoute, IconShieldCheck, IconSparkles, IconTable, IconUserCheck,
 } from "@tabler/icons-react";
 import { API_PATH, codeSamples, ENDPOINTS, ERRORS, FIELDS, LIST_RESPONSE, MAX_PAGE_SIZE, PARAM_GROUPS } from "@/lib/media/apiReference";
 import { SITE_URL } from "../landing/content";
-import { PRICING_PUBLIC } from "../pricing/plans";
 import { PageHeader } from "../landing/decor";
 import { Cta } from "../landing/sections";
 import landing from "../landing/landing.module.css";
-import { COMPARISON, COMPARISON_COLUMNS } from "../pricing/plans";
 import { CodeTabs } from "./CodeTabs";
 import c from "./integration.module.css";
 
@@ -26,7 +24,7 @@ const FACTS: [string, string][] = [
 ];
 
 const QUICKSTART = [
-  { icon: IconUserCheck, title: "Daftar & disetujui", text: "Buat akun. Setelah admin menyetujui, trial dimulai." },
+  { icon: IconUserCheck, title: "Daftar & disetujui", text: "Buat akun. Setelah admin menyetujui, tim kami menyiapkan proyek Anda." },
   { icon: IconKey, title: "Buat proyek", text: "Pilih keyword, jenis media, dan cakupan wilayah untuk aplikasi Anda." },
   { icon: IconLock, title: "Simpan di server", text: "Taruh kunci API proyek di variabel lingkungan backend, bukan di browser." },
   { icon: IconBolt, title: "Panggil API", text: "Kirim permintaan pertama dan terima JSON dalam hitungan detik." },
@@ -46,12 +44,6 @@ const PRACTICES = [
   "Pada 503, tunggu sesuai header Retry-After lalu coba lagi; bila berulang, persempit rentang waktu.",
   "Cabut atau ganti kunci dari panel bila bocor; aplikasi lain dengan kunci berbeda tidak terpengaruh.",
 ];
-
-/** Daily API calls per plan, read from the pricing comparison so the two pages never disagree. */
-const CALL_LIMITS = (() => {
-  const row = COMPARISON.flatMap((g) => g.rows).find((r) => r.label.startsWith("Panggilan API"));
-  return row ? COMPARISON_COLUMNS.map((plan, i) => [plan, String(row.values[i])] as const) : [];
-})();
 
 function Section({ id, icon: Icon, label, title, text, children }: { id: string; icon: typeof IconBolt; label: string; title: string; text?: string; children: React.ReactNode }) {
   return (
@@ -168,12 +160,8 @@ export function IntegrationPage() {
       <Section id="batas" icon={IconShieldCheck} label="BATAS, ERROR & PRAKTIK TERBAIK" title="Terukur dan dapat diandalkan.">
         <div className={c.limits}>
           <div className={c.tableCard}>
-            <h3>Panggilan API per akun / hari</h3>
-            <p className={c.small}>Dibagi untuk semua proyek milik akun; 1 panggilan mengambil hingga {MAX_PAGE_SIZE} item.</p>
-            <table className={c.table}>
-              <tbody>{CALL_LIMITS.map(([plan, value]) => <tr key={plan}><th>{plan}</th><td className={c.right}>{value}</td></tr>)}</tbody>
-            </table>
-            {PRICING_PUBLIC && <Link href="/pricing" className={c.textLink}>Bandingkan paket <IconArrowUpRight size={15} /></Link>}
+            <h3>Panggilan API</h3>
+            <p className={c.small}>1 panggilan mengambil hingga {MAX_PAGE_SIZE} item. Data yang bisa dibaca mengikuti cakupan proyek kunci tersebut; setiap panggilan tercatat per proyek di panel.</p>
           </div>
           <div className={c.tableCard}>
             <h3>Kode status</h3>

@@ -98,17 +98,9 @@ PORT=4100 ./run.sh  # port lain
 4. menyinkronkan skema Prisma dan membuat admin awal;
 5. menjalankan server.
 
-### Tagihan (manual)
+### Masa akses klien
 
-User memesan Starter/Pro di **Tagihan** (`/billing`); admin membuat tagihan (termasuk Instansi dengan harga khusus) dan menandai lunas di **Pengguna → Tagihan**, yang langsung mengaktifkan/memperpanjang paket. Data penerbit dan rekening di invoice dari `.env`:
-
-| Variabel | Isi |
-|---|---|
-| `BILLING_COMPANY` | Nama penerbit invoice (bawaan: Signalbase) |
-| `BILLING_ADDRESS`, `BILLING_EMAIL` | Alamat dan email di kepala invoice |
-| `BILLING_BANK`, `BILLING_ACCOUNT_NO`, `BILLING_ACCOUNT_NAME` | Rekening tujuan transfer; tanpa ini invoice meminta user menghubungi admin |
-
-PPN dihitung 11% (`TAX_RATE` di `src/lib/billing.ts`).
+Paket langganan dan tagihan dihapus (14 Des 2026). Akses akun klien ditentukan oleh masa akses (`Account.planExpiresAt`) yang diatur admin di **Pengguna**; setelah lewat, panel dan kunci API klien berhenti. Tabel `Invoice` tetap ada di database (kosong, tidak dipakai).
 
 ### Signalbase AI (opsional)
 
@@ -182,8 +174,7 @@ npm run dev                   # http://localhost:3100
 | Daftar | `/register` | Pendaftaran mandiri, selalu role **user** dan menunggu persetujuan admin sebelum bisa masuk. User hanya melihat media lewat kunci API miliknya (wajib keyword), tanpa Ringkasan bank. |
 | Beranda publik | `/` | Hero, pratinjau panel interaktif, sumber data, kartu menuju halaman detail. |
 | Fitur · Integrasi · Solusi · FAQ | `/features` `/integration` `/solutions` `/faq` | Halaman publik terpisah; satu layout (navbar, footer) di `src/app/(public)/layout.tsx`, teks di `src/components/landing/content.ts`. |
-| Harga | `/pricing` | Paket Coba, Starter, Pro, Instansi (bulanan/tahunan) dan tabel perbandingan. Isi di `src/components/pricing/plans.ts`; batas paket (proyek, keyword, panggilan harian, kuota AI, masa aktif) ditegakkan di `src/lib/plans.ts`. |
-| Product knowledge | `/signalbase-product-knowledge.pdf` | Brosur PDF 9 halaman dari data website yang sama. Setelah mengubah `content.ts` atau `plans.ts`, jalankan `npm run brochure` lalu commit PDF-nya. |
+| Product knowledge | `/signalbase-product-knowledge.pdf` | Brosur PDF 7 halaman dari data website yang sama. Setelah mengubah `content.ts`, jalankan `npm run brochure` lalu commit PDF-nya. |
 | Ringkasan | `/dashboard` | Statistik bank 7/14 hari, sinyal terbaru, aplikasi terhubung. |
 | Media Sosial | `/media/social` | Jelajah post (`/projects/<id>/media/social` = lewat proyek). Link berfilter seperti `?mood=marah` diterapkan dan disimpan, lalu URL dibersihkan. |
 | Media Online | `/media/online` | Jelajah berita. |
@@ -328,7 +319,6 @@ src/
 │   ├── issues/                   Halaman Isu (IssueBoard + issues.module.css)
 │   ├── ews/                      Peringatan dini (EWS)
 │   ├── report/                   Laporan eksekutif
-│   ├── billing/                  Tagihan (InvoiceView, InvoiceAdmin)
 │   ├── users/                    Pengguna & permintaan kontak
 │   ├── docs/                     Dokumentasi API (ApiDocs)
 │   ├── ui/                       Komponen umum (Button, ConfirmDialog, Tip, controls)

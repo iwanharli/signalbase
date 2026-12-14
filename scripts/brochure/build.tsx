@@ -1,6 +1,6 @@
-// Builds public/signalbase-product-knowledge.pdf from the website's own content and pricing data.
+// Builds public/signalbase-product-knowledge.pdf from the website's own content.
 //   npm run brochure            (uses Chrome at CHROME_PATH, default: the macOS install)
-// Re-run after changing src/components/landing/content.ts or src/components/pricing/plans.ts, then commit the PDF.
+// Re-run after changing src/components/landing/content.ts, then commit the PDF.
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";

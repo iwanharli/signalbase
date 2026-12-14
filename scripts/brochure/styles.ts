@@ -153,12 +153,6 @@ body { font-family: Inter, system-ui, sans-serif; color: #18162c; -webkit-print-
 .quote p { margin: 0; font-size: 11pt; line-height: 1.6; }
 
 /* Pricing */
-.trial { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 16px; border: 1px solid #ddd3f7; background: linear-gradient(120deg, #f6f2ff, #ecfbfd); margin-bottom: 6mm; }
-.trial .ico { color: #fff; background: linear-gradient(135deg, #7c3aed, #0891b2); }
-.trial b { font-size: 11pt; }
-.trialList { display: flex; flex-wrap: wrap; gap: 3px 12px; margin-top: 5px; }
-.trialList span { display: inline-flex; align-items: center; gap: 4px; font-size: 8.5pt; color: #4c4766; }
-.trialList svg { color: #10b981; }
 .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
 .plan { position: relative; padding: 16px 14px; border-radius: 16px; border: 1px solid var(--line); background: #fff; }
 .plan.featured { color: #fff; border-color: transparent; background: radial-gradient(90% 70% at 0% 0%, rgba(124,58,237,.55), transparent 60%), radial-gradient(80% 60% at 100% 100%, rgba(34,211,238,.3), transparent 60%), #120f24; }

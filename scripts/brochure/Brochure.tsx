@@ -1,12 +1,12 @@
 // Signalbase product-knowledge brochure: A4 pages rendered to static HTML, then printed to PDF by build.tsx.
-// All copy, features and prices come from the website's own data, so the PDF never disagrees with /pricing.
+// All copy and features come from the website's own data, so the PDF never disagrees with the site.
 /* eslint-disable @next/next/no-head-element, @next/next/no-page-custom-font -- a standalone print document, not a Next.js page */
 import {
   IconArrowRight, IconBrandFacebook, IconBrandInstagram, IconBrandThreads, IconBrandTiktok, IconBrandX, IconBrandYoutube,
-  IconCheck, IconClockHour4, IconKey, IconLock, IconMinus, IconPlugConnected, IconSearch, IconShieldCheck, IconSparkles, IconUsers, IconWorldWww,
+  IconCheck, IconKey, IconLock, IconPlugConnected, IconSearch, IconShieldCheck, IconSparkles, IconUsers, IconWorldWww,
 } from "@tabler/icons-react";
 import { AI_POINTS, AI_PROVIDERS, API_POINTS, FEATURES, STEPS, USE_CASES } from "../../src/components/landing/content";
-import { BROCHURE_EDITION, COMPARISON, COMPARISON_COLUMNS, formatRupiah, PLANS, PRICING_FAQS, TRIAL, YEARLY_DISCOUNT, yearlyPrice } from "../../src/components/pricing/plans";
+import { BROCHURE_EDITION } from "../../src/components/landing/brochure";
 import { ANALYSED_TOTAL, ARCHIVE, ARCHIVE_TOTAL, AS_OF, compactId, DAILY, MOODS, ONLINE_OUTLETS, PER_DAY, PROVINCES, SOCIAL_PLATFORMS } from "./stats";
 import { css } from "./styles";
 
@@ -124,12 +124,12 @@ function Cover() {
       </div>
 
       <div className="coverToc">
-        {["Apa itu Signalbase", "Fitur utama", "Analisis & AI", "Cara kerja & integrasi", "Solusi", "Paket & harga", "Perbandingan paket", "Pertanyaan umum"].map((t, i) => (
+        {["Apa itu Signalbase", "Fitur utama", "Analisis & AI", "Cara kerja & integrasi", "Solusi", "Pertanyaan umum"].map((t, i) => (
           <span key={t}><b>{String(i + 2).padStart(2, "0")}</b>{t}</span>
         ))}
       </div>
 
-      <div className="coverFoot"><span>Data bank Signalbase per {AS_OF}</span><span>{SITE} · Trial {TRIAL.days} hari</span></div>
+      <div className="coverFoot"><span>Data bank Signalbase per {AS_OF}</span><span>{SITE}</span></div>
     </section>
   );
 }
@@ -216,7 +216,7 @@ function Analysis() {
           <span className="tag cyan">SIGNALBASE AI</span>
           <h3>Kategori Anda, cara pandang Anda</h3>
           <ul className="checks">{AI_POINTS.map((t) => <li key={t}><IconCheck size={15} />{t}</li>)}</ul>
-          <p className="muted">Tanpa perlu akun AI sendiri: kategorisasi AI otomatis sudah termasuk dalam paket Pro dan Instansi. Paket Instansi memakai model enhancement yang disetel khusus.</p>
+          <p className="muted">Tanpa perlu akun AI sendiri: kategorisasi AI otomatis disediakan Signalbase, dengan model enhancement yang disetel khusus untuk instansi.</p>
         </div>
       </div>
       <div className="example">
@@ -294,7 +294,7 @@ function Solutions() {
       </div>
       <h3 className="sub">Langkah memulai</h3>
       <div className="start">
-        {[["Daftar", "Buat akun di situs Signalbase."], ["Disetujui admin", `Trial ${TRIAL.days} hari dimulai.`], ["Atur keyword", "Buat proyek dan pilih keyword."], ["Pantau & hubungkan", "Lihat beranda, lalu sambungkan API."]].map(([t, d], i) => (
+        {[["Daftar", "Buat akun di situs Signalbase."], ["Disetujui admin", "Proyek disiapkan tim Signalbase."], ["Atur keyword", "Buat proyek dan pilih keyword."], ["Pantau & hubungkan", "Lihat beranda, lalu sambungkan API."]].map(([t, d], i) => (
           <div key={t}><b>{i + 1}</b><strong>{t}</strong><p>{d}</p></div>
         ))}
       </div>
@@ -303,74 +303,21 @@ function Solutions() {
   );
 }
 
-function Pricing() {
-  return (
-    <Sheet n={7} title="Paket & harga">
-      <Heading label="PAKET & HARGA" title="Paket yang tumbuh" accent="bersama kebutuhan Anda." text={`Mulai dengan trial ${TRIAL.days} hari, lalu pilih paket. Pembayaran tahunan hemat ${Math.round(YEARLY_DISCOUNT * 100)}%.`} />
-      <div className="trial">
-        <span className="ico"><IconClockHour4 size={22} /></span>
-        <div><b>Trial {TRIAL.days} hari, tanpa biaya</b><div className="trialList">{TRIAL.includes.map((t) => <span key={t}><IconCheck size={13} />{t}</span>)}</div></div>
-      </div>
-      <div className="plans">
-        {PLANS.map((p) => (
-          <div key={p.id} className={p.featured ? "plan featured" : "plan"}>
-            {p.featured && <span className="popular"><IconSparkles size={11} /> Paling populer</span>}
-            <h3>{p.name}</h3>
-            <p className="tagline">{p.tagline}</p>
-            <div className="price">
-              {p.startsFrom && <small className="from">MULAI DARI</small>}
-              <b>{formatRupiah(p.monthly)}<span>/bulan</span></b>
-              <small>{p.startsFrom ? "Penawaran disesuaikan kebutuhan" : `atau ${formatRupiah(yearlyPrice(p.monthly))} per tahun (hemat ${Math.round(YEARLY_DISCOUNT * 100)}%)`}</small>
-            </div>
-            <ul>{p.highlights.map((h) => <li key={h}><IconCheck size={14} />{h}</li>)}</ul>
-          </div>
-        ))}
-      </div>
-      <h3 className="sub">Paket mana yang tepat?</h3>
-      <div className="guide">
-        {[["Starter", "Anda memantau beberapa isu, cukup emosi & sentimen, dan riwayat sebulan."], ["Pro", "Anda memantau banyak isu, butuh ringkasan & relevansi, kategorisasi AI, dan riwayat setahun."], ["Instansi", "Anda butuh seluruh arsip, analisis terlengkap, model enhancement, dan pendampingan."]].map(([t, d]) => (
-          <div key={t}><b>{t}</b><p>Pilih jika {d.charAt(0).toLowerCase() + d.slice(1)}</p></div>
-        ))}
-      </div>
-      <p className="note">Harga belum termasuk PPN. Semua akun ditinjau admin sebelum aktif.</p>
-    </Sheet>
-  );
-}
-
-function Comparison() {
-  return (
-    <Sheet n={8} title="Perbandingan paket">
-      <Heading label="PERBANDINGAN LENGKAP" title="Detail setiap paket." />
-      <table className="table">
-        <thead><tr><th />{COMPARISON_COLUMNS.map((c) => <th key={c} className={c === "Pro" ? "hl" : undefined}>{c}</th>)}</tr></thead>
-        {COMPARISON.map((g) => (
-          <tbody key={g.group}>
-            <tr className="group"><th colSpan={COMPARISON_COLUMNS.length + 1}>{g.group}</th></tr>
-            {g.rows.map((r) => (
-              <tr key={r.label}>
-                <th>{r.label}{r.note && <small className="rowNote">{r.note}</small>}</th>
-                {r.values.map((v, i) => (
-                  <td key={i} className={COMPARISON_COLUMNS[i] === "Pro" ? "hl" : undefined}>
-                    {v === true ? <IconCheck size={15} className="yes" /> : v === false ? <IconMinus size={15} className="no" /> : v}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        ))}
-      </table>
-    </Sheet>
-  );
-}
+const FAQS = [
+  ["Apakah akun langsung aktif setelah daftar?", "Belum. Setiap pendaftaran ditinjau admin terlebih dahulu, lalu tim kami menyiapkan proyek pemantauan sesuai kebutuhan instansi."],
+  ["Apa beda analisis bank data dan kategorisasi AI?", "Analisis bank data sudah tersedia di sumber untuk setiap post: emosi, sentimen, ringkasan, sasaran, dan relevansi. Kategorisasi AI adalah pengelompokan tambahan dengan kategori yang Anda tentukan sendiri untuk setiap proyek."],
+  ["Apa itu Signalbase AI?", "Model kategorisasi yang disediakan Signalbase. Anda cukup menentukan kategori; tidak perlu membuat akun atau memasukkan API key penyedia AI."],
+  ["Bagaimana pemakaian API terlihat?", "Satu panggilan mengambil sampai 100 post atau berita. Pemakaian per proyek terlihat di panel, sehingga Anda tahu aplikasi mana yang paling banyak memanggil."],
+  ["Apakah data saya terpisah dari pengguna lain?", "Ya. Setiap proyek punya keyword dan cakupan sendiri, dan hanya pemiliknya yang bisa melihat atau mengubahnya."],
+] as const;
 
 function Faq() {
-  const items = PRICING_FAQS;
   return (
-    <Sheet n={9} title="Pertanyaan umum">
+    <Sheet n={7} title="Pertanyaan umum">
       <Heading label="PERTANYAAN UMUM" title="Sebelum" accent="memulai." />
-      <div className="faq">{items.map(([q, a]) => <div key={q}><b>{q}</b><p>{a}</p></div>)}</div>
+      <div className="faq">{FAQS.map(([q, a]) => <div key={q}><b>{q}</b><p>{a}</p></div>)}</div>
       <div className="cta">
-        <div><h3>Siap menemukan sinyal Anda?</h3><p>Daftar di {SITE}/register dan mulai trial {TRIAL.days} hari. Untuk paket Instansi, tim kami akan menghubungi Anda setelah pendaftaran.</p></div>
+        <div><h3>Siap menemukan sinyal Anda?</h3><p>Daftar di {SITE}/register. Tim kami meninjau pendaftaran Anda, lalu menyiapkan proyek pemantauan sesuai kebutuhan instansi.</p></div>
         <span className="ctaBtn">{SITE}<IconArrowRight size={16} /></span>
       </div>
     </Sheet>
@@ -394,8 +341,6 @@ export function Brochure() {
         <Analysis />
         <HowItWorks />
         <Solutions />
-        <Pricing />
-        <Comparison />
         <Faq />
       </body>
     </html>

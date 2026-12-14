@@ -3,13 +3,12 @@
 import { Skeleton } from "@mantine/core";
 import { IconCheck, IconMail, IconRotate } from "@tabler/icons-react";
 import { post } from "@/lib/api-client";
-import { PLAN_LABEL, isPlanId } from "@/lib/plans";
 import { useApi } from "@/lib/useApi";
 import { fromNow } from "@/lib/dates";
 import { Button, StatusPill } from "../ui/Button";
 import classes from "./contactRequests.module.css";
 
-type Request = { id: string; name: string; organization: string; email: string; phone: string | null; plan: string | null; message: string; handled: boolean; createdAt: string };
+type Request = { id: string; name: string; organization: string; email: string; phone: string | null; message: string; handled: boolean; createdAt: string };
 
 export function ContactRequests() {
   const list = useApi<Request[]>("/api/admin/contact");
@@ -24,7 +23,6 @@ export function ContactRequests() {
             <article key={r.id} data-handled={r.handled || undefined}>
               <div className={classes.head}>
                 <b>{r.name}</b><span>{r.organization}</span>
-                {isPlanId(r.plan) && <StatusPill tone="info">{PLAN_LABEL[r.plan]}</StatusPill>}
                 <small>{fromNow(r.createdAt)}</small>
               </div>
               <p>{r.message}</p>

@@ -85,7 +85,6 @@
 .table th small { display: block; margin-top: 2px; font: 11.5px ui-monospace, Menlo, monospace; color: #7d8299; }
 .table td { color: #b8bccf; }
 .values { width: 26%; font: 12px ui-monospace, Menlo, monospace; color: #67e8f9 !important; overflow-wrap: anywhere; }
-.right { text-align: right !important; font-weight: 700; color: var(--ink) !important; }
 .scope { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 99px; font-size: 10.5px; font-weight: 700; color: #c4b5fd; background: rgba(124,58,237,.14); }
 .scope[data-scope="online"] { color: #67e8f9; background: rgba(34,211,238,.12); }
 .status { display: inline-block; min-width: 42px; padding: 2px 8px; border-radius: 7px; text-align: center; font: 700 12.5px ui-monospace, Menlo, monospace; color: #fcd34d; background: rgba(245,158,11,.14); }
@@ -108,7 +107,6 @@
 
 /* ---------- Limits, errors, practices ---------- */
 .limits { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 14px; align-items: start; }
-.textLink { display: inline-flex; align-items: center; gap: 4px; margin-top: 12px; font-size: 14px; font-weight: 700; color: var(--purple) !important; }
 .practices { margin-top: 14px; padding: 20px 22px; border-radius: 18px; color: #fff; background: radial-gradient(90% 140% at 0% 0%, rgba(124, 58, 237, .45), transparent 60%), radial-gradient(80% 120% at 100% 100%, rgba(34, 211, 238, .25), transparent 60%), #0d0b1f; }
 .practices h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 16px; }
 .practices h3 svg { color: #fcd34d; }
@@ -148,5 +146,4 @@
   .table th, .table td { display: block; width: auto !important; padding: 2px 4px; border: 0; }
   .values { margin: 2px 0; }
   .statusTable tr { display: grid; grid-template-columns: 56px 1fr; align-items: start; }
-  .right { text-align: left !important; }
 }

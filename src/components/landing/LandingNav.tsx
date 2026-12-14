@@ -49,12 +49,12 @@ export function LandingNav() {
         ))}
         <div className={c.menuFoot}>
           <Link href="/login" className={c.menuSignIn}>Masuk</Link>
-          <Link href="/register?plan=trial" className={c.menuTrial}>Coba 7 hari <IconArrowUpRight size={15} /></Link>
+          <Link href="/register" className={c.menuTrial}>Daftar <IconArrowUpRight size={15} /></Link>
         </div>
       </nav>
       <div className={c.navActions}>
         <Link href="/login" className={c.navSignIn}>Masuk</Link>
-        <Link href="/register?plan=trial" className={c.navLogin}>Coba 7 hari <IconArrowUpRight size={15} /></Link>
+        <Link href="/register" className={c.navLogin}>Daftar <IconArrowUpRight size={15} /></Link>
       </div>
       <button type="button" className={c.menuButton} onClick={() => setMenu(!menu)} aria-label={menu ? "Tutup navigasi" : "Buka navigasi"} aria-expanded={menu}>{menu ? <IconX size={20} /> : <IconMenu2 size={20} />}</button>
     </header>

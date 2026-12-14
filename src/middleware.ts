@@ -4,7 +4,7 @@ import { isProjectId, isProjectPage, legacyProjectUrl, PROJECT_COOKIE, projectPa
 
 // Guards the panel and its API. /api/v1 uses API keys instead (checked in the route).
 /** Marketing pages anyone can open. */
-const PUBLIC_PAGES = new Set(["/", "/features", "/integration", "/solutions", "/pricing", "/faq", "/contact", "/terms", "/privacy"]);
+const PUBLIC_PAGES = new Set(["/", "/features", "/integration", "/solutions", "/faq", "/contact", "/terms", "/privacy"]);
 
 export async function middleware(req: NextRequest) {
   const { pathname, searchParams } = req.nextUrl;

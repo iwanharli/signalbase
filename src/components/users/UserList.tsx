@@ -16,7 +16,6 @@ import { Button, ButtonGroup, StatusPill } from "../ui/Button";
 import classes from "../projects/projectList.module.css";
 import u from "./users.module.css";
 import { ContactRequests } from "./ContactRequests";
-import { InvoiceAdmin } from "../billing/InvoiceAdmin";
 
 type Status = "pending" | "active" | "suspended";
 type UserRow = {
@@ -47,7 +46,7 @@ function AccessCell({ user }: { user: UserRow }) {
   return <span className={classes.aiCell}><StatusPill tone={tone}>{label}</StatusPill><small>{note}</small></span>;
 }
 
-/** The last day of a client's access: approving a sign-up, or changing it later. Invoices marked paid extend it too. */
+/** The last day of a client's access: approving a sign-up, or changing it later. */
 function AccessModal({ target, onClose, onSaved }: { target: { user: UserRow; approve: boolean } | null; onClose: () => void; onSaved: () => void }) {
   const [until, setUntil] = useState("");
   const [busy, setBusy] = useState(false);
@@ -361,7 +360,6 @@ export function UserList() {
           </div>
         )}
       </section>
-      <InvoiceAdmin accounts={clients} onPlanChanged={users.reload} />
       <ContactRequests />
       <AccessModal target={accessOf} onClose={() => setAccessOf(null)} onSaved={users.reload} />
       <ProjectsModal user={projectsOf} onClose={() => setProjectsOf(null)} onSaved={users.reload} />

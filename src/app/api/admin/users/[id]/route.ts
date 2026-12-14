@@ -14,7 +14,7 @@ const actionSchema = z.discriminatedUnion("action", [
 ]);
 
 // Admin only, client and viewer accounts: approve a waiting sign-up (with its subscription's last day), suspend or
-// re-activate an account, or change a client's last day of access. Invoices (marked paid) extend it too.
+// re-activate an account, or change a client's last day of access.
 export const PATCH = adminRoute(async (req: Request, { params }: Context) => {
   const { id } = await params;
   const parsed = actionSchema.safeParse(await req.json().catch(() => null));

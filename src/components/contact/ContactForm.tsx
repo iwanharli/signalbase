@@ -1,5 +1,5 @@
 "use client";
-// Sales enquiry form on /contact. The plan the visitor came from (?plan=instansi) is sent along.
+// Sales enquiry form on /contact.
 import { useState } from "react";
 import Link from "next/link";
 import { IconCheck, IconSend } from "@tabler/icons-react";
@@ -22,8 +22,7 @@ export function ContactForm() {
     setBusy(true);
     setError(null);
     const data = Object.fromEntries(new FormData(e.currentTarget));
-    const plan = new URLSearchParams(window.location.search).get("plan") ?? undefined;
-    const res = await fetch("/api/contact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...data, plan }) });
+    const res = await fetch("/api/contact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
     if (res.ok) setSent(true);
     else setError((await res.json().catch(() => ({}))).error ?? "Gagal mengirim. Coba lagi.");
     setBusy(false);
