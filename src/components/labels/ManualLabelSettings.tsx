@@ -122,7 +122,7 @@ export function ManualLabelSettings({ keyId, resultType }: { keyId: string; resu
           <span><b>Pelabelan AI</b><small>AI memilih label untuk tiap post secara otomatis</small></span>
           {/* Every labelled item: the page's default "analysed" and "relevant" filters would hide some, so both are cleared. */}
           <Button size="sm" variant="secondary" icon={IconEye} href={`${projectPath(keyId, `/media/${resultType}`)}?label=${ANY_LABEL}&analyzed=&relevance=`}>Lihat hasil</Button>
-          <Button size="sm" variant="primary" iconRight={IconArrowRight} href={projectSettingsPath(keyId, "labels")}>Pengaturan</Button>
+          <Button size="sm" variant="primary" iconRight={IconArrowRight} href={projectSettingsPath(keyId, "labels")}>Atur pelabelan AI</Button>
         </div>
       )}
 

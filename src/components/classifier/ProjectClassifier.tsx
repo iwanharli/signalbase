@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { notifications } from "@mantine/notifications";
-import { IconAlertTriangle, IconArrowLeft, IconChartBar, IconCheck, IconClock, IconPlayerPause, IconPlayerPlay, IconRobot, IconTrash } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck, IconClock, IconPlayerPause, IconPlayerPlay, IconRobot, IconTrash } from "@tabler/icons-react";
 import dayjs from "dayjs";
 import "dayjs/locale/id";
 import relativeTime from "dayjs/plugin/relativeTime";
@@ -12,9 +11,7 @@ import { sharePct } from "@/lib/ai/progress";
 import { formatNumber, MEDIA_TYPE_LABEL } from "@/lib/media/labels";
 import { MEDIA_TYPES, type MediaType } from "@/lib/media/types";
 import { useApi } from "@/lib/useApi";
-import { BalanceCard } from "../aiUsage/BalanceCard";
 import { ClassifierEditor, draftProblems, emptyDraft, estimateUrl, money, type ClassifierDraft, type Estimate } from "./ClassifierEditor";
-import { projectSettingsPath } from "@/lib/activeProject";
 import classes from "./projectClassifier.module.css";
 import { RestartConfirm, type RestartRequest } from "./RestartConfirm";
 import { ReviewPanel } from "./ReviewPanel";
@@ -173,8 +170,9 @@ export function ClassifierResults({ keyId }: { keyId: string }) {
   );
 }
 
-/** /projects/[id]/settings/ai — set up AI categorisation for an existing key and watch its progress. */
-export function ProjectClassifier({ keyId }: { keyId: string }) {
+/** AI categorisation settings of a project; on the project settings page (Kategorisasi AI → Pengaturan), whose header and
+ *  Progres & hasil view show the status and progress. */
+export function ProjectClassifier({ keyId, onSaved }: { keyId: string; onSaved?: () => void }) {
   const data = useApi<Response>(`/api/admin/projects/${keyId}/classifier`);
   const [draft, setDraft] = useState<ClassifierDraft | null>(null);
   const [busy, setBusy] = useState(false);
@@ -234,6 +232,7 @@ export function ProjectClassifier({ keyId }: { keyId: string }) {
         ].filter(Boolean).join(" · ") }))
         .catch(() => notifications.update({ id, color: "teal", title, loading: false, autoClose: 4000, message: "Jumlah data belum bisa dihitung" }));
       data.reload();
+      onSaved?.();
     } catch (err) {
       notifications.show({ color: "red", message: (err as Error).message });
     } finally {
@@ -248,6 +247,7 @@ export function ProjectClassifier({ keyId }: { keyId: string }) {
       await api(`/api/admin/projects/${keyId}/classifier`, { method: "DELETE" });
       setDraft(emptyDraft());
       data.reload();
+      onSaved?.();
     } finally {
       setBusy(false);
       setConfirmRemove(false);
@@ -264,25 +264,7 @@ export function ProjectClassifier({ keyId }: { keyId: string }) {
       <ConfirmDialog opened={confirmRemove} onClose={() => setConfirmRemove(false)} onConfirm={remove} loading={busy} icon={IconTrash}
         title="Matikan kategorisasi AI?" confirmLabel="Matikan & hapus"
         description={<>Semua hasil kategorisasi untuk proyek ini ({formatNumber(data.data?.counts.reduce((sum, c) => sum + c.n, 0) ?? 0)} item) dihapus dan pengaturan penyedia AI dilepas. Data di bank sumber tidak berubah.</>} />
-      <Link href={projectSettingsPath(keyId)} className={classes.back}><IconArrowLeft size={16} />{key?.name ?? "Detail proyek"}</Link>
-      <header className={classes.title}>
-        <span className={classes.icon}><IconRobot size={22} /></span>
-        <div>
-          <h1>Kategorisasi AI {key && <em>· {key.name}</em>}</h1>
-          <p>Setiap item dalam cakupan proyek ini diberi satu kategori oleh AI, lalu dikirim lewat API sebagai <code>classification</code>.</p>
-        </div>
-        {state && (
-          <div className={classes.titleSide}>
-            <span className={classes.state} data-on={state.enabled || undefined}>{state.enabled ? "Aktif" : "Dijeda"}</span>
-            <div className={classes.balance}><BalanceCard keyId={keyId} compact /></div>
-          </div>
-        )}
-      </header>
-
       {key?.revokedAt && <div className={classes.error}><IconAlertTriangle size={16} />Proyek ini sudah dicabut, kategorisasi tidak berjalan.</div>}
-
-      {/* Progress and review live on the project page (Kategorisasi AI tab, ClassifierResults); this page is the settings. */}
-      {state?.enabled && <Link href={`${projectSettingsPath(keyId)}?tab=ai`} className={classes.resultsLink}><IconChartBar size={15} />Lihat progres dan hasil kategorisasi</Link>}
 
       <div className={classes.layout} data-single={state ? true : undefined}>
         <section className={classes.editorCard}>

@@ -16,7 +16,8 @@ test("splitProjectPath and projectPath are inverses; the bare project path is it
   assert.equal(projectPath("abc", "/media/online"), "/projects/abc/media/online");
   assert.equal(projectPath(null, "/media/online"), "/media/online");
   assert.equal(projectSettingsPath("abc"), "/projects/abc/settings");
-  assert.equal(projectSettingsPath("abc", "labels"), "/projects/abc/settings/labels");
+  assert.equal(projectSettingsPath("abc", "labels"), "/projects/abc/settings?tab=labels&view=ai");
+  assert.equal(projectSettingsPath("abc", "ai"), "/projects/abc/settings?tab=ai&view=settings");
 });
 
 test("legacyProjectUrl: Indonesian paths, ?key= and /project addresses move to today's paths", () => {
@@ -35,8 +36,8 @@ test("legacyProjectUrl: Indonesian paths, ?key= and /project addresses move to t
   assert.equal(at("/project"), "/projects");
   assert.equal(at("/project/new"), "/projects/new");
   assert.equal(at("/project/abc"), "/projects/abc/settings");
-  assert.equal(at("/project/abc/ai"), "/projects/abc/settings/ai");
-  assert.equal(at("/project/abc/labels"), "/projects/abc/settings/labels");
+  assert.equal(at("/project/abc/ai"), "/projects/abc/settings?tab=ai&view=settings");
+  assert.equal(at("/project/abc/labels"), "/projects/abc/settings?tab=labels&view=ai");
   assert.equal(at("/proyek"), "/projects");
   assert.equal(at("/proyek/baru"), "/projects/new");
   assert.equal(at("/proyek/abc/pengaturan/label"), "/projects/abc/settings/labels");

@@ -15,7 +15,7 @@ import classes from "./aiProgressDock.module.css";
 
 type Kind = "category" | "label";
 const KINDS: Record<Kind, { title: string; href: (id: string) => string }> = {
-  category: { title: "Kategorisasi AI", href: (id) => projectSettingsPath(id, "ai") },
+  category: { title: "Kategorisasi AI", href: (id) => `${projectSettingsPath(id)}?tab=ai` },
   label: { title: "Pelabelan AI", href: (id) => `${projectSettingsPath(id)}?tab=labels` },
 };
 

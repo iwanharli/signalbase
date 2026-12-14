@@ -26,7 +26,10 @@ export function projectPath(id: string | null, page: string) {
 }
 
 /** Project settings pages. */
-export const projectSettingsPath = (id: string, part: "" | "ai" | "labels" = "") => `/projects/${encodeURIComponent(id)}/settings${part ? `/${part}` : ""}`;
+/** A project's settings page; "ai" and "labels" open the AI categorisation and AI labelling settings on it (until 14 Dec 2026
+ *  separate pages, /settings/ai and /settings/labels, which now redirect here). */
+export const projectSettingsPath = (id: string, part: "" | "ai" | "labels" = "") =>
+  `/projects/${encodeURIComponent(id)}/settings${part === "ai" ? "?tab=ai&view=settings" : part === "labels" ? "?tab=labels&view=ai" : ""}`;
 
 /** Path segments renamed to English on 27 Nov 2026. */
 const OLD_SEGMENTS: Record<string, string> = {

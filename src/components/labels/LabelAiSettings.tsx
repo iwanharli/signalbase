@@ -1,10 +1,9 @@
 "use client";
-// /projects/[id]/settings/labels — AI settings of "Kustomisasi Label", saved per project.
+// AI labelling settings of a project (Label → Pelabelan AI on the project settings page), saved per project.
 // The label worker (npm run label-ai) does the labelling; progress is as of page load.
 import { useState } from "react";
-import Link from "next/link";
 import { PasswordInput, Skeleton, Switch, Textarea, TextInput } from "@mantine/core";
-import { IconArrowLeft, IconCheck, IconX, IconDeviceFloppy, IconPlayerPlay, IconRefresh, IconRobot, IconShieldLock, IconTags } from "@tabler/icons-react";
+import { IconCheck, IconX, IconDeviceFloppy, IconPlayerPlay, IconRefresh, IconRobot, IconShieldLock, IconTags } from "@tabler/icons-react";
 import { defaultLabelPrompt, syncLabelList, type LabelSettings } from "@/lib/media/manualLabels";
 import { useApi } from "@/lib/useApi";
 import { notifications } from "@mantine/notifications";
@@ -13,29 +12,17 @@ import { apiKeyProblem } from "@/lib/ai/classifier";
 import { LABEL_AI_PROVIDERS, labelAiProvider, type LabelAiProgress, type LabelAiSaved, type LabelAiState } from "@/lib/ai/labelAi";
 import { daysAgo, RangeField } from "../classifier/ClassifierEditor";
 import { Button } from "../ui/Button";
-import { projectSettingsPath } from "@/lib/activeProject";
 import ai from "../classifier/classifierEditor.module.css";
 import card from "../classifier/projectClassifier.module.css";
 
 export function LabelAiSettings({ keyId }: { keyId: string }) {
   const settings = useApi<LabelSettings>(`/api/admin/projects/${keyId}/labels`);
-  const project = useApi<{ key: { name: string } }>(`/api/admin/projects/${keyId}/classifier`);
   // Only asked for when this account may change them; the server refuses everyone else.
   const stored = useApi<LabelAiState>(settings.data?.canEdit ? `/api/admin/projects/${keyId}/label-ai` : null);
   const loadError = settings.error ?? stored.error;
-  const back = `${projectSettingsPath(keyId)}?tab=labels`;
-  const name = project.data?.key.name;
 
   return (
     <div className={card.page}>
-      <Link href={back} className={card.back}><IconArrowLeft size={16} />{name ?? "Detail proyek"}</Link>
-      <header className={card.title}>
-        <span className={card.icon}><IconTags size={22} /></span>
-        <div>
-          <h1>Pengaturan AI label {name && <em>· {name}</em>}</h1>
-          <p>AI memilih label proyek ini untuk setiap post dan berita.</p>
-        </div>
-      </header>
       {loadError ? <p role="alert">{loadError}</p>
         : settings.data && !settings.data.canEdit ? <p>Hanya admin yang dapat mengatur AI label.</p>
         : settings.data && stored.data ? <LabelAiPanel key={keyId} keyId={keyId} labels={settings.data.options} initial={stored.data.saved} progress={stored.data.progress ?? null} />

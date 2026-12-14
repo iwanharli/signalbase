@@ -30,6 +30,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 ### Diubah
 
+- **Pengaturan Kategorisasi AI dan Pelabelan AI pindah ke halaman Pengaturan proyek** (tahap 2). Bagian Kategorisasi AI punya pilihan "Progres & hasil" / "Pengaturan", bagian Label punya "Daftar label" / "Pelabelan AI" (`?view=`). Tidak ada lagi bolak-balik ke halaman terpisah; alamat lama `/projects/<id>/settings/ai` dan `/settings/labels` dialihkan ke sana. Proyek tanpa kategorisasi AI langsung membuka Pengaturan. Viewer hanya melihat progres dan daftar label.
 - **Kata kunci di Ringkasan proyek dibatasi 8 chip**, teks panjang dipotong (lengkap saat disorot), sisanya "+N lainnya". Daftar lengkap tetap lewat tombol "Keyword terdaftar". Sebelumnya SCOPE (346 kata kunci) memenuhi layar.
 - **Halaman Pengaturan proyek ditata ulang** supaya tidak membingungkan.
   - Tiap bagian menyimpan sendiri: tombol Simpan/Batalkan muncul di bawah bagian yang diubah (Kata kunci, Cakupan data, Nama proyek). Bar simpan bersama lintas tab dihapus. Sakelar (filter halaman media, "Hanya yang sudah dikategorisasi") tersimpan otomatis dan ditandai begitu.
