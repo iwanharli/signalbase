@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import dayjs from "dayjs";
-import { IconAlertTriangle, IconBulb, IconNews, IconSpeakerphone, IconUsers } from "@tabler/icons-react";
+import { IconAlertTriangle, IconArrowLeft, IconBulb, IconDownload, IconNews, IconPrinter, IconSpeakerphone, IconUsers } from "@tabler/icons-react";
 import "dayjs/locale/id";
 import { LogoMark } from "../Logo";
 import type { Insights, PeriodTotals, TrendPoint } from "@/lib/media/insights";
@@ -482,6 +482,8 @@ export function Report({ author }: { author: string }) {
   const sp = useSearchParams();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [pages, setPages] = useState(0);
   const download = () => {
     setSaving(true); setSaveError(null);
     savePdf(document.title).catch(() => setSaveError("PDF gagal dibuat. Coba lagi, atau pakai Cetak lalu Simpan sebagai PDF.")).finally(() => setSaving(false));
@@ -493,18 +495,26 @@ export function Report({ author }: { author: string }) {
   useEffect(() => {
     if (!data) return;
     // The PDF file name, also the suggested one when printing.
-    document.title = isBrief(data)
+    const name = isBrief(data)
       ? `Laporan Eksekutif ${KIND_LABEL[data.kind]} - ${data.scope.name} - ${data.start === data.day ? data.day : `${data.start} sd ${data.day}`}`.replace(/[\\/:*?"<>|]/g, "")
       : reportFileName(data);
+    document.title = name;
+    setTitle(name);
+    setPages(document.querySelectorAll("[data-report-page]").length);
   }, [data]);
   return (
     <div className={r.root}>
-      <div className={r.toolbar}>
-        <b>Pratinjau laporan</b>
-        <span>{saveError ?? "Unduh langsung sebagai PDF, atau cetak lewat browser."}</span>
-        <button type="button" onClick={download} disabled={!data || saving} data-primary>{saving ? "Membuat PDF…" : "Download PDF"}</button>
-        <button type="button" onClick={() => window.print()}>Cetak</button>
-      </div>
+      <header className={r.toolbar}>
+        <a href="/reports" className={r.back}><IconArrowLeft size={16} />Laporan</a>
+        <div className={r.toolTitle}>
+          <b title={title}>{title || "Pratinjau laporan"}</b>
+          <small data-error={saveError ? "" : undefined}>{saveError ?? (pages ? `${pages} halaman A4 · pratinjau sebelum diunduh atau dicetak` : "Menyusun laporan…")}</small>
+        </div>
+        <div className={r.toolActions}>
+          <button type="button" onClick={() => window.print()} disabled={!data}><IconPrinter size={16} />Cetak</button>
+          <button type="button" onClick={download} disabled={!data || saving} data-primary><IconDownload size={16} />{saving ? "Membuat PDF…" : "Download PDF"}</button>
+        </div>
+      </header>
       {error && <p className={r.state}>{error}</p>}
       {!data && !error && <p className={r.state}>Menyusun laporan…</p>}
       {data && (isBrief(data)
