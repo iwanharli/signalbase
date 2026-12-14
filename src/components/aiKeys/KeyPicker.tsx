@@ -38,7 +38,7 @@ export function KeyPicker({ value, onChange, accepts, defaultAccepts, storedHint
 
   const keys = (list.data?.keys ?? []).filter(accepts);
   const fallback = storedHint ? `Tersimpan ••••${storedHint}` : "Pilih key";
-  const manage = <a href="/ai#keys" target="_blank" rel="noreferrer">halaman AI</a>;
+  const manage = <a href="/ai?tab=keys" target="_blank" rel="noreferrer">halaman AI</a>;
   return (
     <Select classNames={classNames} label={label} leftSection={<IconKey size={15} />} disabled={disabled} allowDeselect={false}
       data={(["signalbase", "own"] as const).map((owner) => ({

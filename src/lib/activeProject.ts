@@ -30,7 +30,7 @@ export function projectPath(id: string | null, page: string) {
  *  separate pages, /settings/ai and /settings/labels, which now redirect here). */
 /** A project's settings page, or (ai, labels) its AI settings, which live on /ai for admins. */
 export const projectSettingsPath = (id: string, part: "" | "ai" | "labels" = "") => part
-  ? `/ai?project=${encodeURIComponent(id)}&view=${part === "ai" ? "categorisation" : "labelling"}#project`
+  ? `/ai?tab=projects&project=${encodeURIComponent(id)}&view=${part === "ai" ? "categorisation" : "labelling"}`
   : `/projects/${encodeURIComponent(id)}/settings`;
 
 /** Path segments renamed to English on 27 Nov 2026. */

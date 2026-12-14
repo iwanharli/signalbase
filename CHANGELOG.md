@@ -6,7 +6,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 | Tanggal | Yang ditambahkan |
 |---|---|
-| [2026-12-15](#2026-12-15) | Key AI bawaan Signalbase untuk proyek tanpa key |
+| [2026-12-15](#2026-12-15) | Key AI bawaan Signalbase untuk proyek tanpa key; menu samping di halaman AI |
 | [2026-12-14](#2026-12-14) | Kesegaran data collector per platform di Beranda (staf); kategorisasi AI proyek berkeyword banyak tidak lagi timeout; paket langganan dan tagihan dihapus; Command Center dihapus; halaman Pengaturan proyek ditata ulang; toolbar halaman laporan dirapikan; daftar API key AI di halaman AI; rekam jejak pemakaian dan saldo per key AI; 7 jam data terbaru tidak lagi tersembunyi; daftar dan hitungan proyek berkeyword banyak dari pencocokan tersimpan; statistik dan insights Beranda proyek berkeyword banyak tidak lagi timeout |
 | [2026-12-13](#2026-12-13) | Gambar kembar per item di API publik |
 | [2026-12-10](#2026-12-10) | Topologi per isu dan ontologi proyek di API publik |
@@ -26,6 +26,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 ### Diubah
 
+- **Halaman AI dibagi dengan menu samping:** Kunci AI · AI per proyek · Rekam jejak · Ringkasan AI. Hanya bagian yang dipilih yang tampil, jadi halaman tidak lagi panjang digulir; alamatnya bisa dibagikan (`?tab=`).
 - **Proyek tanpa API key AI memakai key bawaan Signalbase.** Kategorisasi AI (termasuk penyedia cadangan) dan Label AI yang belum punya key otomatis memakai key Signalbase yang ditandai bawaan di halaman AI, bila penyedianya cocok (mis. DeepSeek). Berlaku saat pengaturan disimpan tanpa key, saat sebuah key dijadikan bawaan, dan dicek ulang tiap jam. Proyek yang sudah punya key tidak berubah.
 
 ## 2026-12-14

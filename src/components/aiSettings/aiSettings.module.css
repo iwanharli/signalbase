@@ -89,7 +89,7 @@
 .scope { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .empty { margin: 0; padding: 24px; text-align: center; font-size: 13px; color: var(--mantine-color-dimmed); }
 
-@media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } }
+@media (max-width: 1400px) { .grid { grid-template-columns: 1fr; } }
 @media (max-width: 600px) {
   .fields[data-cols="2"], .fields[data-cols="4"], .totals { grid-template-columns: 1fr 1fr; }
   .card { padding: 16px; }

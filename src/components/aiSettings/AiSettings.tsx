@@ -4,7 +4,8 @@
 import { useEffect, useState } from "react";
 import { NumberInput, Skeleton, Switch, TextInput } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconAlertTriangle, IconCheck, IconChevronLeft, IconChevronRight, IconCoin, IconPlugConnected, IconSparkles, IconWallet } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck, IconChevronLeft, IconChevronRight, IconCoin, IconFileAnalytics, IconFolders, IconKey, IconListDetails, IconPlugConnected, IconSparkles, IconWallet } from "@tabler/icons-react";
+import { useRouter, useSearchParams } from "next/navigation";
 import dayjs from "dayjs";
 import "dayjs/locale/id";
 import { keyServes, normalBaseUrl } from "@/lib/ai/keys";
@@ -17,6 +18,7 @@ import { api, post } from "@/lib/api-client";
 import { formatNumber } from "@/lib/media/labels";
 import { useApi } from "@/lib/useApi";
 import { Button, StatusPill } from "../ui/Button";
+import { SectionLayout, SectionNav, type SectionItem } from "../projects/SettingsSections";
 import c from "./aiSettings.module.css";
 
 type SettingsResponse = { setting: AiSettingView | null; defaults: Omit<AiSettingView, "updatedAt" | "updatedBy"> };
@@ -26,11 +28,29 @@ type TestResult = { ok: boolean; ms?: number; message?: string; cost?: number; c
 export const money = (n: number, currency: string) => `${currency} ${n.toLocaleString("en-US", { minimumFractionDigits: n > 0 && n < 0.01 ? 4 : 2, maximumFractionDigits: n > 0 && n < 0.01 ? 5 : 2 })}`;
 const PURPOSE_LABEL: Record<string, string> = { summary: "Ringkasan", report: "Laporan", test: "Uji koneksi" };
 
+/** The page's sections (`?tab=`), one shown at a time. */
+type Tab = "keys" | "projects" | "usage" | "summary";
+const TABS: SectionItem<Tab>[] = [
+  { id: "keys", group: "Kunci", label: "Kunci AI", icon: IconKey, summary: "API key, saldo, batas biaya" },
+  { id: "projects", group: "Proyek", label: "AI per proyek", icon: IconFolders, summary: "Kategorisasi dan Label AI" },
+  { id: "usage", group: "Catatan", label: "Rekam jejak", icon: IconListDetails, summary: "Pemakaian dan biaya, unduh CSV" },
+  { id: "summary", group: "Platform", label: "Ringkasan AI", icon: IconFileAnalytics, summary: "Penyedia, jadwal, riwayat panggilan" },
+];
+
 function toForm(v: Omit<AiSettingView, "updatedAt" | "updatedBy">): AiSettingInput {
   return { ...v, provider: { kind: v.provider.kind, baseUrl: v.provider.baseUrl, model: v.provider.model, apiKey: "", keyId: v.provider.keyId } };
 }
 
 export function AiSettings() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const asked = params.get("tab") as Tab | null;
+  const tab: Tab = asked && TABS.some((t) => t.id === asked) ? asked : params.get("project") ? "projects" : "keys";
+  const setTab = (next: Tab) => {
+    const q = new URLSearchParams(params);
+    q.set("tab", next);
+    router.replace(`/ai?${q}`, { scroll: false });
+  };
   const settings = useApi<SettingsResponse>("/api/admin/ai-settings");
   const [page, setPage] = useState(0);
   const usage = useApi<UsageResponse>(`/api/admin/ai-settings/usage?page=${page}`);
@@ -91,10 +111,11 @@ export function AiSettings() {
         </div>
       </header>
 
-      <AiKeys />
-      <ProjectAi />
-      <AiUsage />
-
+      <SectionLayout nav={<SectionNav items={TABS} active={tab} onSelect={setTab} />}>
+      {tab === "keys" && <AiKeys />}
+      {tab === "projects" && <ProjectAi />}
+      {tab === "usage" && <AiUsage />}
+      {tab === "summary" && <>
       <div className={c.grid}>
         <section className={c.card}>
           <header className={c.cardHead}>
@@ -217,6 +238,8 @@ export function AiSettings() {
           </div>
         )}
       </section>
+      </>}
+      </SectionLayout>
     </div>
   );
 }

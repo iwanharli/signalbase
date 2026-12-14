@@ -1,6 +1,6 @@
 "use client";
 // Pengaturan AI per proyek on /ai (admins only): a project's AI categorisation and AI labelling, with their usage and costs.
-// The project's own page only shows progress and results. URL: /ai?project=<id>&view=categorisation|labelling.
+// The project's own page only shows progress and results. URL: /ai?tab=projects&project=<id>&view=categorisation|labelling.
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Select, Skeleton } from "@mantine/core";
@@ -56,7 +56,8 @@ export function ProjectAi() {
     const project = next.project === undefined ? projectId : next.project;
     if (project) q.set("project", project); else q.delete("project");
     q.set("view", next.view ?? view);
-    router.replace(`/ai?${q}#project`, { scroll: false });
+    q.set("tab", "projects");
+    router.replace(`/ai?${q}`, { scroll: false });
   };
   const project = active.find((p) => p.id === projectId);
 
