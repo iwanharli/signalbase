@@ -7,7 +7,8 @@
 #   scripts/prod.sh logs <app> [lines]     last error/output log lines; app = signalbase | classifier | kipermas (lines ≤ 200)
 #   scripts/prod.sh db                     read-only SQL on the Signalbase app database, query read from stdin
 #   scripts/prod.sh egress                 the server's outgoing IPv4/IPv6 addresses (what API access rules see)
-#   scripts/prod.sh api-check              KIPERMAS → Signalbase API call with KIPERMAS's own key; prints only status and totals
+#   scripts/prod.sh api-check              KIPERMAS → Signalbase API call with KIPERMAS's own key, shaped like KIPERMAS's own
+#                                          calls (today's dates); prints only status, totals and time
 #
 # Host comes from the gitignored .env.deploy (DEPLOY_HOST=user@host), same as deploy.sh.
 set -euo pipefail
@@ -71,13 +72,16 @@ REMOTE
 
   api-check)
     # Uses KIPERMAS's own key from its .env on the server; the key is never printed or sent anywhere else.
+    # Same shape as KIPERMAS's calls (it always sends from/to): a request without dates counts the scope's whole history,
+    # which KIPERMAS never asks for and which is slow while the count cache is empty (right after a deploy).
     remote <<'REMOTE'
 cd /var/www/swp
 url=$(grep -E '^SIGNALBASE_URL=' .env | cut -d= -f2- | tr -d "\"'"); key=$(grep -E '^SIGNALBASE_API_KEY=' .env | cut -d= -f2- | tr -d "\"'")
 [ -n "$url" ] && [ -n "$key" ] || { echo "SIGNALBASE_URL atau SIGNALBASE_API_KEY tidak ada di .env KIPERMAS"; exit 1; }
-for path in "media/social?size=1" "media/online?size=1"; do
+day=$(TZ=Asia/Jakarta date +%F)
+for path in "media/social?from=$day&to=$day&sort=oldest&size=100" "media/online?from=$day&to=$day&sort=oldest&size=100"; do
   for fam in 4 6; do
-    body=$(curl -s -"$fam" -m 30 -H "x-api-key: $key" -w '\n%{http_code}' "${url%/}/api/v1/$path" || true)
+    body=$(curl -s -"$fam" -m 30 -H "x-api-key: $key" -w '\n%{http_code} %{time_total}s' "${url%/}/api/v1/$path" || true)
     code=$(echo "$body" | tail -1)
     info=$(echo "$body" | head -n -1 | grep -o '"total":[0-9]*\|"error":"[^"]*"' | head -1)
     echo "$path ipv$fam: HTTP $code $info"
