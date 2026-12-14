@@ -11,6 +11,7 @@ import { keyServes, normalBaseUrl } from "@/lib/ai/keys";
 import { KeyPicker } from "../aiKeys/KeyPicker";
 import { AiKeys } from "../aiKeys/AiKeys";
 import { AiUsage } from "../aiKeys/AiUsage";
+import { ProjectAi } from "../aiKeys/ProjectAi";
 import { AI_SUMMARY_PROVIDERS, rupiah, type AiSettingInput, type AiSettingView, type UsageResponse } from "@/lib/ai/summary";
 import { api, post } from "@/lib/api-client";
 import { formatNumber } from "@/lib/media/labels";
@@ -91,6 +92,7 @@ export function AiSettings() {
       </header>
 
       <AiKeys />
+      <ProjectAi />
       <AiUsage />
 
       <div className={c.grid}>

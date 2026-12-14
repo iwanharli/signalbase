@@ -30,6 +30,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 ### Diubah
 
+- **Pengaturan AI proyek hanya di halaman AI (khusus admin).** Kategorisasi AI, Label AI, sakelar "Hanya yang sudah dikategorisasi", serta grafik pemakaian saldo dan biaya AI per proyek kini di bagian "Pengaturan AI per proyek" halaman AI. Detail proyek hanya menampilkan status, progres, dan hasil (Lihat hasil), dengan tombol "Atur di halaman AI" untuk admin; daftar label tetap di detail proyek. Alamat lama pengaturan AI/label dialihkan ke halaman AI.
 - **Rekam jejak pemakaian AI di halaman AI.** Semua panggilan AI (kategorisasi, Label AI, Ringkasan, laporan, judul isu) tercatat per hari, key, proyek, fitur, dan model beserta token, panggilan, pencarian web, dan perkiraan biaya. Bisa difilter (key, proyek, fitur), dikelompokkan (per key/proyek/fitur/hari/model), dilihat rinciannya, dan diunduh CSV; rentang 7/30/90/365 hari. Pemakaian sebelum hari ini ditautkan ke key-nya secara otomatis (perkiraan).
 - **Saldo per key tercatat.** Saldo key DeepSeek dicatat tiap jam dan setiap dicek; isi ulang (kenaikan saldo) tampil di riwayat 90 hari; tiap key menampilkan saldo terakhir, biaya hari ini dan bulan ini, serta perbandingan "dipotong penyedia" vs "tercatat" 30 hari.
 - **Batas per key:** saldo minimum, biaya harian, dan biaya bulanan (USD). Saat tercapai, semua pemakai key itu (kategorisasi, Label AI, Ringkasan, laporan, judul isu) menunggu, tidak dimatikan, dan jalan lagi sendiri; halaman AI menampilkan peringatan beserta proyek yang ikut menunggu.

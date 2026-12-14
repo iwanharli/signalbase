@@ -375,3 +375,4 @@
 .aiStatus { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
 .aiStatusMain { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }
 .aiStatusFacts { font-size: 13px; color: rgba(255,255,255,.7); }
+.inlineActions { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -107,3 +107,4 @@
 :global([data-mantine-color-scheme="dark"]) .test[data-ok] {
     color: var(--mantine-color-teal-3)
 }
+.stack { display: flex; flex-direction: column; gap: 16px; }

@@ -12,10 +12,8 @@ import { keyScopeSchema, labelImpact, type KeyScope } from "@/lib/media/keyScope
 import { formatNumber } from "@/lib/media/labels";
 import { useApi } from "@/lib/useApi";
 import { Button, StatusPill } from "../ui/Button";
-import { ClassifierOverview, ClassifierResults, ProjectClassifier } from "../classifier/ProjectClassifier";
-import { LabelAiProgress } from "../labels/LabelAiProgress";
+import { ClassifierOverview, ClassifierResults } from "../classifier/ProjectClassifier";
 import { ANY_LABEL } from "@/lib/media/manualLabels";
-import { LabelAiOverview, LabelAiSettings } from "../labels/LabelAiSettings";
 import { useRole } from "../shell/RoleContext";
 import { KeyAccess, type KeyAccessRules } from "./KeyAccess";
 import { CopyKeyButton } from "./CopyKeyButton";
@@ -25,10 +23,8 @@ import { ManualLabelSettings } from "../labels/ManualLabelSettings";
 import { DataToggle, keyInputClasses, ScopeParams } from "./ScopeFields";
 import { formatDate, fromNow } from "@/lib/dates";
 import { scopeRestrictions, useProvinceNames } from "./shared";
-import { projectPath } from "@/lib/activeProject";
+import { projectPath, projectSettingsPath } from "@/lib/activeProject";
 import classes from "./projects.module.css";
-import { BalanceUsage } from "../aiUsage/BalanceUsage";
-import { AiCosts } from "../aiUsage/AiCosts";
 import { SaveConfirm, type SaveRequest, type SettingChange } from "./SaveConfirm";
 import { groupNames, parseKeywordGroups, type KeywordGroups } from "@/lib/media/keywordGroups";
 
@@ -49,10 +45,6 @@ const TABS: Tab[] = ["keywords", "scope", "ai", "labels", "access", "general", "
 /** Tab names of the earlier layout, still in links and bookmarks. */
 const OLD_TABS: Record<string, Tab> = { overview: "keywords", identity: "general", security: "access" };
 /** The two views of the Kategorisasi AI and Label sections (?view=). */
-type AiView = "results" | "settings";
-type LabelView = "list" | "ai";
-const AI_VIEWS = [{ id: "results", label: "Progres & hasil" }, { id: "settings", label: "Pengaturan" }] as const;
-const LABEL_VIEWS = [{ id: "list", label: "Daftar & progres" }, { id: "ai", label: "Pengaturan AI" }] as const;
 /** Sections with their own draft, each saved with its own button. */
 type DraftSection = "general" | "keywords" | "scope";
 
@@ -80,7 +72,8 @@ export function ProjectDetail({ keyId }: { keyId: string }) {
     window.history.pushState(null, "", url);
   };
   // Viewers read the settings but change nothing: no AI settings views.
-  const canEdit = useRole() !== "viewer";
+  const role = useRole();
+
   const [name, setName] = useState("");
   const [scope, setScope] = useState<KeyScope | null>(null);
   const [busy, setBusy] = useState(false);
@@ -286,9 +279,8 @@ export function ProjectDetail({ keyId }: { keyId: string }) {
     );
   }
 
-  const requestedView = searchParams.get("view");
-  const aiView: AiView = canEdit && (requestedView === "settings" || (!requestedView && data && !data.classifier)) ? "settings" : "results";
-  const labelView: LabelView = canEdit && requestedView === "ai" ? "ai" : "list";
+  // AI settings and their usage live on /ai (admins only); this page shows progress and results.
+  const admin = role === "admin";
   const groupCount = scope ? groupNames(scope.keywords, parseKeywordGroups(groups, scope.keywords)).length : 0;
   const access = data?.access;
   const accessSummary = access ? [
@@ -300,8 +292,8 @@ export function ProjectDetail({ keyId }: { keyId: string }) {
     { id: "keywords", group: "Data", label: "Kata kunci", icon: IconTag, badge: changed.keywords ? "diubah" : undefined,
       summary: scope.keywords.length ? `${formatNumber(scope.keywords.length)} kata kunci${groupCount ? ` · ${groupCount} kelompok` : ""}` : "Tidak dibatasi kata kunci" },
     { id: "scope", group: "Data", label: "Cakupan data", icon: IconAdjustmentsHorizontal, summary: restrictions.length ? restrictions.join(" · ") : "Tanpa batasan", badge: changed.scope ? "diubah" : undefined },
-    { id: "ai", group: "AI", label: "Kategorisasi AI", icon: IconRobot, summary: aiStatus(data.classifier).text, sub: canEdit ? [...AI_VIEWS] : undefined },
-    { id: "labels", group: "AI", label: "Label", icon: IconTags, sub: canEdit ? [...LABEL_VIEWS] : undefined,
+    { id: "ai", group: "AI", label: "Kategorisasi AI", icon: IconRobot, summary: aiStatus(data.classifier).text },
+    { id: "labels", group: "AI", label: "Label", icon: IconTags,
       summary: `${data.labels.count ? `${data.labels.count} pilihan label` : "Belum ada label"} · AI ${data.labels.ai === null ? "belum diatur" : data.labels.ai ? "aktif" : "dijeda"}` },
     { id: "access", group: "Akses", label: "Akses API", icon: IconShieldLock, summary: revoked ? "Proyek sudah dicabut" : accessSummary },
     { id: "general", group: "Proyek", label: "Nama & tampilan", icon: IconId, summary: name.trim() || "—", badge: changed.general ? "diubah" : undefined },
@@ -341,7 +333,7 @@ export function ProjectDetail({ keyId }: { keyId: string }) {
       )}
 
       {ready && (
-        <SectionLayout nav={<SectionNav items={items} active={tab} activeSub={tab === "ai" ? aiView : tab === "labels" ? labelView : undefined} onSelect={setTab} />}>
+        <SectionLayout nav={<SectionNav items={items} active={tab} onSelect={setTab} />}>
           {tab === "keywords" && (
             <SectionPanel icon={IconTag} title="Kata kunci" description="Aplikasi hanya menerima post dan berita yang menyebut salah satu kata kunci." footer={footer("keywords")}>
               <KeywordTable keyId={data.id} scope={scope} saved={data.scope.keywords} onChange={setScope} groups={groups} onGroupsChange={setGroups} disabled={revoked || busy} />
@@ -364,43 +356,27 @@ export function ProjectDetail({ keyId }: { keyId: string }) {
             </SectionPanel>
           )}
 
-          {/* Both progress views read the same way: status card, then the feature's own content, then its costs. */}
-          {tab === "ai" && aiView === "results" && <>
-            <ClassifierOverview keyId={data.id} onChanged={detail.reload} readOnly={!canEdit}
-              actions={data.classifier
-                ? <Button size="sm" onDark variant="secondary" icon={IconEye} href={projectPath(data.id, `/media/${data.scope.types[0] ?? "social"}`)}>Lihat hasil</Button>
-                : canEdit && <Button size="sm" variant="primary" icon={IconRobot} onClick={() => setTab("ai", "settings")}>Siapkan kategorisasi AI</Button>} />
-            {data.classifier && (
-              <SectionPanel icon={IconAdjustmentsHorizontal} title="Data di API" description="Apa yang diterima aplikasi dan halaman proyek. Tersimpan otomatis.">
-                <DataToggle title="Hanya yang sudah dikategorisasi" checked={data.classifier.labelledOnly} disabled={revoked || quickBusy || !canEdit}
-                  onChange={(on) => saveNow(`/api/admin/projects/${keyId}/labelled-only`, { value: on }, on ? "Hanya item yang sudah dikategorisasi yang diterima" : "Semua item diterima, juga yang belum dikategorisasi")}
-                  description="Aplikasi dan halaman proyek hanya menerima item yang sudah diberi kategori oleh AI. Mati: item yang belum diproses ikut, dengan classification kosong." />
-              </SectionPanel>
-            )}
+          {/* Progress and results only: the settings and their costs are on /ai, for admins. */}
+          {tab === "ai" && <>
+            <ClassifierOverview keyId={data.id} onChanged={detail.reload} readOnly
+              actions={<>
+                {data.classifier && <Button size="sm" onDark variant="secondary" icon={IconEye} href={projectPath(data.id, `/media/${data.scope.types[0] ?? "social"}`)}>Lihat hasil</Button>}
+                {admin && <Button size="sm" onDark variant={data.classifier ? "secondary" : "primary"} icon={IconRobot} href={projectSettingsPath(data.id, "ai")}>{data.classifier ? "Atur di halaman AI" : "Siapkan di halaman AI"}</Button>}
+              </>} />
             {data.classifier?.enabled && <ClassifierResults keyId={data.id} />}
-            {data.classifier && canEdit && (
-              <>{/* Already cards of their own ("Penggunaan saldo", "Biaya AI proyek"). */}
-                <BalanceUsage keyId={data.id} />
-                <AiCosts keyId={data.id} />
-              </>
-            )}
           </>}
-          {tab === "ai" && aiView === "settings" && <ProjectClassifier keyId={data.id} onSaved={detail.reload} />}
 
-          {tab === "labels" && labelView === "list" && <>
-            {canEdit && (
-              <LabelAiOverview keyId={data.id} onChanged={detail.reload}
-                actions={<Button size="sm" onDark variant="secondary" icon={IconEye} href={`${projectPath(data.id, `/media/${data.scope.types[0] ?? "social"}`)}?label=${ANY_LABEL}&analyzed=&relevance=`}>Lihat hasil</Button>} />
-            )}
+          {tab === "labels" && <>
             <SectionPanel icon={IconTags} title="Daftar label" description="Pilihan label yang diberikan pada tiap post atau berita proyek ini, oleh admin atau pelabelan AI. Terpisah dari kategorisasi AI.">
               <ManualLabelSettings keyId={data.id} onSaved={detail.reload} />
             </SectionPanel>
-            {canEdit && <LabelAiProgress keyId={data.id} />}
-            {canEdit && (
-              <BalanceUsage keyId={data.id} labelling />
-            )}
+            <SectionPanel icon={IconRobot} title="Pelabelan AI" description={data.labels.ai === null ? "Belum diatur." : data.labels.ai ? "Aktif: AI memberi label pada post baru dan lama sesuai rentang." : "Dijeda."}>
+              <div className={classes.inlineActions}>
+                <Button size="sm" onDark variant="secondary" icon={IconEye} href={`${projectPath(data.id, `/media/${data.scope.types[0] ?? "social"}`)}?label=${ANY_LABEL}&analyzed=&relevance=`}>Lihat hasil</Button>
+                {admin && <Button size="sm" onDark variant="secondary" icon={IconRobot} href={projectSettingsPath(data.id, "labels")}>Atur di halaman AI</Button>}
+              </div>
+            </SectionPanel>
           </>}
-          {tab === "labels" && labelView === "ai" && <LabelAiSettings keyId={data.id} onSaved={detail.reload} />}
 
           {tab === "access" && (
             <SectionPanel icon={IconShieldLock} title="Akses API" description="Kunci API proyek ini dan dari mana saja kunci itu boleh dipakai.">
