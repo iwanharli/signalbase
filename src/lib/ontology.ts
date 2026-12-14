@@ -1,12 +1,13 @@
 // Shared by the Ontologi page and its API: early-warning alerts (an issue) and the actors / targets they name.
 
-export const ONT_PERIODS = [{ days: 1, label: "1 hari" }, { days: 3, label: "3 hari" }, { days: 7, label: "7 hari" }, { days: 14, label: "14 hari" }, { days: 30, label: "1 bulan" }] as const;
+export const ONT_PERIODS = [{ days: 1, label: "1 hari" }, { days: 3, label: "3 hari" }, { days: 7, label: "7 hari" }, { days: 15, label: "15 hari" }, { days: 30, label: "1 bulan" }] as const;
 export type OntDays = (typeof ONT_PERIODS)[number]["days"];
 export const DEFAULT_ONT_DAYS: OntDays = 7; // alerts are rare (tens a week), so a week is the useful default
 
 /** The period from ?days=; null when it is not one of the allowed choices. */
 export function parseOntDays(raw: string | null): OntDays | null {
   if (raw === null) return DEFAULT_ONT_DAYS;
+  if (raw === "14") return 15; // the old two-week choice, still sent by older clients
   return ONT_PERIODS.find((p) => String(p.days) === raw)?.days ?? null;
 }
 

@@ -9,7 +9,8 @@ const issue = (id: string, level: string, actors: string[], targets: string[]): 
 
 test("only the offered periods are accepted, and 7 days is the default", () => {
   assert.equal(parseOntDays(null), 7);
-  for (const d of [1, 3, 7, 14, 30]) assert.equal(parseOntDays(String(d)), d);
+  for (const d of [1, 3, 7, 15, 30]) assert.equal(parseOntDays(String(d)), d);
+  assert.equal(parseOntDays("14"), 15); // old two-week links
   for (const bad of ["", "0", "5", "31", "7; DROP TABLE x"]) assert.equal(parseOntDays(bad), null);
 });
 

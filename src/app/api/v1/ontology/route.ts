@@ -8,7 +8,7 @@ import { projectIssues } from "@/lib/server/issueClusters/ews";
 
 // The project's ontology, as the panel's Ontologi page: its social media issues (clusters of its posts) seen in the last
 // `days` days, the actors and targets they name, and the graph joining them (actor → issue → target).
-//   GET /api/v1/ontology?days=1|3|7|14|30            every issue (default 7 days)
+//   GET /api/v1/ontology?days=1|3|7|15|30            every issue (default 7 days)
 //   GET /api/v1/ontology?days=…&issue=<issue id>     that issue and the other issues naming one of its actors or targets
 export const OPTIONS = (req: Request) => apiPreflight(req);
 
@@ -16,7 +16,7 @@ export const GET = apiRoute(async (req: Request, _ctx: unknown, { keyId, scope }
   if (!allowsType(scope, "social")) return NextResponse.json({ error: "Kunci ini tidak punya akses ke media social" }, { status: 403 });
   const query = new URL(req.url).searchParams;
   const days = parseOntDays(query.get("days"));
-  if (days === null) return NextResponse.json({ error: "Parameter days tidak valid: pakai 1, 3, 7, 14, atau 30" }, { status: 400 });
+  if (days === null) return NextResponse.json({ error: "Parameter days tidak valid: pakai 1, 3, 7, 15, atau 30" }, { status: 400 });
   const issueId = query.get("issue")?.trim() || null;
   try {
     const all = await projectIssues(keyId, days);
