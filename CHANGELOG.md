@@ -6,7 +6,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 | Tanggal | Yang ditambahkan |
 |---|---|
-| [2026-12-14](#2026-12-14) | Kesegaran data collector per platform di Beranda (staf) |
+| [2026-12-14](#2026-12-14) | Kesegaran data collector per platform di Beranda (staf); kategorisasi AI proyek berkeyword banyak tidak lagi timeout |
 | [2026-12-13](#2026-12-13) | Gambar kembar per item di API publik |
 | [2026-12-10](#2026-12-10) | Topologi per isu dan ontologi proyek di API publik |
 | [2026-12-04](#2026-12-04) | Batas waktu akses API per proyek |
@@ -22,6 +22,10 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 | [2026-11-06](#2026-11-06) | Rilis awal |
 
 ## 2026-12-14
+
+### Diperbaiki
+
+- **Kategorisasi AI PPIS tidak lagi timeout.** Worker kategorisasi (dan Label AI) membaca post baru lewat kursor waktu, tetapi untuk proyek berkeyword banyak setiap query mengirim **semua** kode tersimpan (PPIS: 358.559 kode sosial, ±12 MB per query) ke database sumber, sehingga query sosial selalu habis waktu dan kategorisasi PPIS tertinggal ±9 jam. Kini kode dipotong sesuai sisi kursor: post lebih baru mulai hari kursor, post lebih lama seminggu sebelum kursor (melebar ke semua kode bila seminggu itu tidak memenuhi satu halaman). Diukur di produksi: sosial gagal 28 dtk → 2,9 dtk (11.756 kode), online 6,9 → 0,4 dtk.
 
 ### Ditambahkan
 

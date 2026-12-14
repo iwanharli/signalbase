@@ -48,3 +48,14 @@ test("buildWhere: stored matches replace the keyword search within their range",
   const plain = buildWhere("online", new URLSearchParams({ from: "2026-11-21" }), scope);
   assert.ok(plain.where.includes("to_tsquery"));
 });
+
+test("cursor window trims stored matches to the cursor's side", async () => {
+  const { cursorWindow } = await import("../src/lib/server/bank/items");
+  const scope = { ...parseKeyScope({}, ["polisi"]), matched: { social: set } };
+  const codesFor = (range: URLSearchParams) => buildWhere("social", range, scope).values.find(Array.isArray);
+  // Newer than a cursor on 21 Nov: that day onward only.
+  assert.deepEqual(codesFor(cursorWindow("newer", "2026-11-21T10:00:00.000000")), ["c", "d", "e"]);
+  // Older than a cursor on 27 Nov: the week before it (the caller widens to everything when the page is not full).
+  assert.deepEqual(codesFor(cursorWindow("older", "2026-11-27T10:00:00.000000")), ["b", "c", "d", "e"]);
+  assert.deepEqual(Object.fromEntries(cursorWindow("older", "2026-11-27T10:00:00.000000")), { from: "2026-11-20", to: "2026-11-27" });
+});

@@ -166,8 +166,31 @@ export type TimeCursor = { ts: string; code: string };
  * The tuple comparison keeps items sharing a timestamp from being skipped at batch boundaries.
  */
 export async function listItemsFromCursor(type: MediaType, scope: KeyScope, direction: "older" | "newer", cursor: TimeCursor | null, limit: number) {
+  // A long keyword list sends its stored match codes as one array; all of them (PPIS: 358k) made every cursor query time
+  // out. Only the codes on the cursor's side are needed: newer = from the cursor's day; older = a week back first, then
+  // everything when that week does not fill the page (so an empty week never ends a backfill).
+  const everything = new URLSearchParams();
+  let rows = await rowsFromCursor(type, scope, direction, cursor, limit, scope.matched?.[type] ? cursorWindow(direction, cursor?.ts ?? null) : everything);
+  if (scope.matched?.[type] && direction === "older" && rows.length < limit) rows = await rowsFromCursor(type, scope, direction, cursor, limit, everything);
+  const items = await fetchItemsByCode(type, rows.map((r) => r.code));
+  // The raw timestamp (not the ISO conversion) is what the next cursor must compare against.
+  const toCursor = (row?: { ts: string; code: string }) => (row ? { ts: row.ts, code: row.code } : null);
+  return { items, first: toCursor(rows[0]), next: toCursor(rows.at(-1)) };
+}
+
+const OLDER_WINDOW_DAYS = 7;
+
+/** from/to (YYYY-MM-DD) that trim a match set to one side of a cursor (naive source timestamp, or null = now). */
+export function cursorWindow(direction: "older" | "newer", cursorTs: string | null) {
+  const day = cursorTs ? cursorTs.slice(0, 10) : new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+  if (direction === "newer") return new URLSearchParams({ from: day });
+  const from = new Date(Date.parse(`${day}T00:00:00Z`) - OLDER_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10);
+  return new URLSearchParams({ from, to: day });
+}
+
+async function rowsFromCursor(type: MediaType, scope: KeyScope, direction: "older" | "newer", cursor: TimeCursor | null, limit: number, range: URLSearchParams) {
   const c = COLUMNS[type];
-  const { where, values } = buildWhere(type, new URLSearchParams(), scope);
+  const { where, values } = buildWhere(type, range, scope);
   const conditions = [where];
   if (cursor) {
     values.push(cursor.ts, cursor.code);
@@ -180,8 +203,5 @@ export async function listItemsFromCursor(type: MediaType, scope: KeyScope, dire
      WHERE ${conditions.join(" AND ")} ORDER BY ${c.timestamp} ${order}, ${c.code} ${order} LIMIT ${Math.floor(limit)}`,
     values,
   );
-  const items = await fetchItemsByCode(type, rows.map((r) => r.code));
-  // The raw timestamp (not the ISO conversion) is what the next cursor must compare against.
-  const toCursor = (row?: { ts: string; code: string }) => (row ? { ts: row.ts, code: row.code } : null);
-  return { items, first: toCursor(rows[0]), next: toCursor(rows.at(-1)) };
+  return rows;
 }
