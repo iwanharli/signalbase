@@ -14,6 +14,7 @@ import { DEFAULT_SNA_LIMIT } from "@/lib/sna";
 import { KEYWORD_RANGES, keywordCounts, MANY_KEYWORDS } from "./keywordCounts";
 import { usesMatches } from "./projectMatches";
 import { listIssues } from "./bank/issues";
+import { dataFreshness } from "./bank/freshness";
 import { DEFAULT_ISSUE_DAYS, DEFAULT_ISSUE_TOPIC } from "@/lib/issues";
 
 export type TypeStats = { daily: DailyCount[]; moods: MoodCount[]; latest: MediaItem[] };
@@ -59,6 +60,7 @@ async function warmAll() {
   // Filter choices first: every media page asks for them, and cold they take ~13 s.
   await step("filter options", () => Promise.all([filterOptions("social"), filterOptions("online")]));
   await step("bank stats", () => Promise.all([typeStats("social"), typeStats("online")]));
+  await step("freshness", dataFreshness);
   await step("bank insights 7", () => Promise.all([typeInsights("social", 7), typeInsights("online", 7)]));
   await step("bank sna", () => snaGraph(1, DEFAULT_SNA_LIMIT));
   const keys = await prisma.project.findMany({ where: { revokedAt: null }, select: { id: true, name: true, scope: true, keywords: true } });

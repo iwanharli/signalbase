@@ -114,3 +114,17 @@
 :global([data-mantine-color-scheme="dark"]) .heroEdit:hover {
     border-color: hsl(230 20% 22% / 0.5)
 }
+
+/* Data freshness (staff, whole bank) */
+.panel[data-freshness] { margin-bottom: 20px; }
+.fresh { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.freshItem { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; background: var(--mantine-color-default-hover);
+  border: 1px solid var(--mantine-color-default-border); }
+.freshItem b { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.freshItem b i { width: 8px; height: 8px; border-radius: 50%; background: var(--mantine-color-teal-6); }
+.freshItem span { font-size: 12.5px; }
+.freshItem small { font-size: 11.5px; color: var(--mantine-color-dimmed); }
+.freshItem[data-status="late"] { background: var(--mantine-color-orange-light); border-color: var(--mantine-color-orange-outline); }
+.freshItem[data-status="late"] b i { background: var(--mantine-color-orange-6); }
+.freshItem[data-status="stopped"] { background: var(--mantine-color-red-light); border-color: var(--mantine-color-red-outline); }
+.freshItem[data-status="stopped"] b i { background: var(--mantine-color-red-6); }

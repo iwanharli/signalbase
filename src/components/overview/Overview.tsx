@@ -17,6 +17,7 @@ import { useProjectId } from "@/lib/useProjectId";
 import { projectPath, projectSettingsPath } from "@/lib/activeProject";
 import classes from "./overview.module.css";
 import { AiSummary } from "./AiSummary";
+import { DataFreshness } from "./DataFreshness";
 import { CardHelp } from "./CardHelp";
 import { FilterControls, Insights, Kpis, useInsights, VIEW_LABEL, type View } from "./Insights";
 
@@ -179,6 +180,9 @@ export function Overview({ name, role }: { name: string; role: Role }) {
       </div>
 
       {error && <Alert color="red" mb="lg">{error}</Alert>}
+
+      {/* The collector's state is staff business, and only for the whole bank. */}
+      {data && !key && role !== "user" && <DataFreshness />}
 
       {data && <AiSummary keyId={key?.id ?? null} admin={role === "admin"} />}
 

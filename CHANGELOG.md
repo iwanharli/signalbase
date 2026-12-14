@@ -6,6 +6,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 | Tanggal | Yang ditambahkan |
 |---|---|
+| [2026-12-14](#2026-12-14) | Kesegaran data collector per platform di Beranda (staf) |
 | [2026-12-13](#2026-12-13) | Gambar kembar per item di API publik |
 | [2026-12-10](#2026-12-10) | Topologi per isu dan ontologi proyek di API publik |
 | [2026-12-04](#2026-12-04) | Batas waktu akses API per proyek |
@@ -19,6 +20,12 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 | [2026-11-08](#2026-11-08) | Paket dan tagihan, Signalbase AI, pembatasan IP/domain, situs publik |
 | [2026-11-07](#2026-11-07) | Kategorisasi AI per kunci, cakupan kunci, tampilan post asli |
 | [2026-11-06](#2026-11-06) | Rilis awal |
+
+## 2026-12-14
+
+### Ditambahkan
+
+- Kartu **Kesegaran data collector** di Beranda bank data (staf saja): kapan data terakhir masuk ke database sumber per platform (X, Threads, Instagram, YouTube, Facebook, TikTok, media online) dan jumlah yang masuk 24 jam terakhir, dengan status Lancar, Terlambat, atau Berhenti. Platform yang diisi sepanjang hari terlambat setelah 2 jam dan berhenti setelah 6 jam; Facebook dan TikTok (diisi berkala) setelah 26 dan 48 jam. Endpoint `GET /api/admin/freshness`, disimpan 5 menit dan dipanaskan di latar belakang.
 
 ## 2026-12-13
 
