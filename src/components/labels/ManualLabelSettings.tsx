@@ -20,7 +20,7 @@ const colorVar = (options: string[], label: string) => `var(--mantine-color-${la
 
 const REFRESH_MS = 30_000;
 
-export function ManualLabelSettings({ keyId }: { keyId: string }) {
+export function ManualLabelSettings({ keyId, onSaved }: { keyId: string; onSaved?: () => void }) {
   const settings = useApi<LabelSettings>(`/api/admin/projects/${keyId}/labels`);
   const [rows, setRows] = useState<Row[]>([]);
   const [draft, setDraft] = useState("");
@@ -102,6 +102,7 @@ export function ManualLabelSettings({ keyId }: { keyId: string }) {
       // Also when the names end up as they were (one removed and added again), where the effect above would not run.
       setRows(rowsFrom(normalizeLabels(options)));
       settings.reload();
+      onSaved?.();
     } catch (err) {
       notifications.show({ color: "red", message: (err as Error).message });
     } finally {

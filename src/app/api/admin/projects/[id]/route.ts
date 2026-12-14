@@ -24,7 +24,7 @@ export const GET = adminRoute(async (_req: Request, { params }: Context) => {
   const key = await prisma.project.findUnique({
     where: { id },
     include: {
-      classifier: true, _count: { select: { classifications: true } },
+      classifier: true, labelAi: { select: { enabled: true } }, _count: { select: { classifications: true } },
       members: { orderBy: { createdAt: "asc" }, select: { account: { select: { id: true, name: true, status: true, planExpiresAt: true } } } },
     },
   });
@@ -33,6 +33,8 @@ export const GET = adminRoute(async (_req: Request, { params }: Context) => {
   const day = (offset: number) => new Date(Date.now() - offset * 86_400_000).toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
   const usage = await prisma.projectUsage.findMany({ where: { projectId: id, day: { gte: day(6) } }, select: { day: true, count: true } });
   return NextResponse.json({
+    // Label choices and whether AI labelling is on (null: not set up), for the menu.
+    labels: { count: key.manualLabels.length, ai: key.labelAi ? key.labelAi.enabled : null },
     calls: { today: usage.find((u) => u.day === day(0))?.count ?? 0, week: usage.reduce((sum, u) => sum + u.count, 0) },
     id: key.id, name: key.name, prefix: key.prefix, createdBy: key.createdBy, createdAt: key.createdAt, lastUsedAt: key.lastUsedAt, revokedAt: key.revokedAt,
     keywords: key.keywords, scope: parseKeyScope(key.scope, key.keywords), keywordGroups: parseKeywordGroups(key.keywordGroups, key.keywords),

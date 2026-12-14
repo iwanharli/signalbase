@@ -21,6 +21,18 @@
 .navText em { font-style: normal; padding: 0 6px; border-radius: 99px; font-size: 10.5px; font-weight: 800; color: #9a3412; background: #ffedd5; }
 .navText small { font-size: 12px; line-height: 1.4; color: var(--mantine-color-dimmed); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
+/* Groups and the views of a section (project settings) */
+.navEntry { display: flex; flex-direction: column; gap: 2px; }
+.navGroup { display: block; padding: 12px 12px 4px; font-size: 10.5px; font-weight: 800; letter-spacing: .7px; text-transform: uppercase; color: var(--mantine-color-dimmed); }
+.navEntry:first-child .navGroup { padding-top: 4px; }
+.navEntry[data-tone="danger"] { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--mantine-color-default-border); }
+.navSub { display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px 55px; padding-left: 10px; border-left: 2px solid var(--mantine-color-default-border); }
+.navSub button { padding: 6px 10px; border: 0; border-radius: 9px; cursor: pointer; text-align: left; font: 600 13px/1.3 inherit; font-family: inherit;
+  color: var(--mantine-color-dimmed); background: none; transition: background 160ms, color 160ms; }
+.navSub button:hover { color: var(--mantine-color-text); background: var(--mantine-color-gray-0); }
+.navSub button[data-active] { color: var(--mantine-color-violet-7); background: var(--mantine-color-violet-0); }
+.navSub button:focus-visible { outline: 2px solid var(--mantine-color-violet-5); outline-offset: 2px; }
+
 /* Content panel (dark, matching the filter surfaces) */
 .panel { display: flex; flex-direction: column; border-radius: 22px; overflow: hidden; color: #fff;
   background: radial-gradient(120% 120% at 0% 0%, rgba(124,58,237,.22), transparent 55%), #0d0b1f;
@@ -43,6 +55,11 @@
   .navItem { flex: 0 0 auto; width: auto; align-items: center; }
   .navItem[data-active]::before { display: none; }
   .navText small { display: none; }
+  .navEntry { flex-direction: row; align-items: center; }
+  .navGroup { display: none; }
+  .navEntry[data-tone="danger"] { margin: 0; padding: 0; border: 0; }
+  .navSub { flex-direction: row; margin: 0; padding-left: 6px; border-left: 0; }
+  .navSub button { white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) { .panel { animation: none; } }
 
@@ -77,4 +94,12 @@
 }
 :global([data-mantine-color-scheme="dark"]) .panel {
     border: 1px solid hsl(255 45% 30% / 0.18)
+}
+
+:global([data-mantine-color-scheme="dark"]) .navSub button:hover {
+    background: var(--mantine-color-dark-6)
+}
+:global([data-mantine-color-scheme="dark"]) .navSub button[data-active] {
+    color: var(--mantine-color-violet-2);
+    background: var(--mantine-color-violet-light)
 }

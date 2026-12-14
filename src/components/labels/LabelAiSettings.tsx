@@ -16,7 +16,7 @@ import { AiBlock, AiSaveRow, AiStatusCard } from "../projects/AiSettingsFrame";
 import ai from "../classifier/classifierEditor.module.css";
 import card from "../classifier/projectClassifier.module.css";
 
-export function LabelAiSettings({ keyId }: { keyId: string }) {
+export function LabelAiSettings({ keyId, onSaved }: { keyId: string; onSaved?: () => void }) {
   const settings = useApi<LabelSettings>(`/api/admin/projects/${keyId}/labels`);
   // Only asked for when this account may change them; the server refuses everyone else.
   const stored = useApi<LabelAiState>(settings.data?.canEdit ? `/api/admin/projects/${keyId}/label-ai` : null);
@@ -26,7 +26,7 @@ export function LabelAiSettings({ keyId }: { keyId: string }) {
     <div className={card.page}>
       {loadError ? <p role="alert">{loadError}</p>
         : settings.data && !settings.data.canEdit ? <p>Hanya admin yang dapat mengatur AI label.</p>
-        : settings.data && stored.data ? <LabelAiPanel key={keyId} keyId={keyId} labels={settings.data.options} initial={stored.data.saved} progress={stored.data.progress ?? null} />
+        : settings.data && stored.data ? <LabelAiPanel key={keyId} keyId={keyId} labels={settings.data.options} initial={stored.data.saved} progress={stored.data.progress ?? null} onSaved={onSaved} />
         : <Skeleton h={320} radius="lg" />}
     </div>
   );
@@ -68,19 +68,19 @@ export function LabelAiStatus({ keyId, saved, progress, labels, openedAt, onSave
 }
 
 /** The project's AI labelling as fetched for the status card (Daftar & progres). Only for accounts that may change it. */
-export function LabelAiOverview({ keyId, actions }: { keyId: string; actions?: React.ReactNode }) {
+export function LabelAiOverview({ keyId, actions, onChanged }: { keyId: string; actions?: React.ReactNode; onChanged?: () => void }) {
   const settings = useApi<LabelSettings>(`/api/admin/projects/${keyId}/labels`);
   const stored = useApi<LabelAiState>(settings.data?.canEdit ? `/api/admin/projects/${keyId}/label-ai` : null);
   const [openedAt] = useState(() => Date.now());
   if (settings.data && !settings.data.canEdit) return null;
   if (!settings.data || !stored.data) return <Skeleton h={120} radius={18} />;
   return <LabelAiStatus keyId={keyId} saved={stored.data.saved} progress={stored.data.progress ?? null} labels={settings.data.options.length}
-    openedAt={openedAt} onSaved={() => stored.reload()} actions={actions} />;
+    openedAt={openedAt} onSaved={() => { stored.reload(); onChanged?.(); }} actions={actions} />;
 }
 
 type TestResult = { ok: boolean; ms: number; error?: string };
 
-function LabelAiPanel({ keyId, labels, initial, progress }: { keyId: string; labels: string[]; initial: LabelAiSaved | null; progress: LabelAiProgress | null }) {
+function LabelAiPanel({ keyId, labels, initial, progress, onSaved }: { keyId: string; labels: string[]; initial: LabelAiSaved | null; progress: LabelAiProgress | null; onSaved?: () => void }) {
   const [enabled, setEnabled] = useState(initial?.enabled ?? false);
   const [openedAt] = useState(() => Date.now());
   const [saved, setSaved] = useState(initial);
@@ -125,6 +125,7 @@ function LabelAiPanel({ keyId, labels, initial, progress }: { keyId: string; lab
     try {
       const next = (await post(`/api/admin/projects/${keyId}/label-ai`, { provider: provider.id, model, apiKey, prompt: edited, startFrom, enabled: saved ? enabled : true }, "PUT") as LabelAiState).saved!;
       setSaved(next); setEnabled(next.enabled); setModel(next.model); setEdited(next.prompt); setApiKey("");
+      onSaved?.();
       notifications.show({ color: "teal", message: "Pengaturan AI label disimpan" });
     } catch (err) {
       notifications.show({ color: "red", message: (err as Error).message });
@@ -145,7 +146,7 @@ function LabelAiPanel({ keyId, labels, initial, progress }: { keyId: string; lab
   return (
     <>
       <LabelAiStatus keyId={keyId} saved={saved} progress={progress} labels={labels.length} openedAt={openedAt}
-        onSaved={(next) => { setSaved(next); setEnabled(next.enabled); }} />
+        onSaved={(next) => { setSaved(next); setEnabled(next.enabled); onSaved?.(); }} />
 
       <AiBlock n={1} icon={IconRobot} title="Penyedia AI" description="Model yang memilih label, khusus proyek ini (DeepSeek atau Grok). API key disimpan terenkripsi.">
         <div className={ai.presets}>
