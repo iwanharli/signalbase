@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CopyButton, Modal, Skeleton, TextInput } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconUsers,
-  IconAdjustmentsHorizontal, IconAlertTriangle, IconArrowLeft, IconArrowRight, IconCalendar, IconCheck, IconClock, IconCopy, IconDeviceFloppy, IconEye, IconId, IconLayoutDashboard, IconPlugConnected, IconRefresh, IconRobot, IconShieldLock, IconShieldOff, IconTag, IconTags,
+  IconAdjustmentsHorizontal, IconAlertTriangle, IconArrowLeft, IconArrowRight, IconChartBar, IconCheck, IconClock, IconCopy, IconDeviceFloppy, IconEye, IconId, IconPlugConnected, IconRefresh, IconRobot, IconShieldLock, IconShieldOff, IconTag, IconTags,
 } from "@tabler/icons-react";
 import { api, post } from "@/lib/api-client";
 import { keyScopeSchema, labelImpact, type KeyScope } from "@/lib/media/keyScope";
@@ -30,6 +30,8 @@ import { SaveConfirm, type SaveRequest, type SettingChange } from "./SaveConfirm
 import { groupNames, parseKeywordGroups, type KeywordGroups } from "@/lib/media/keywordGroups";
 
 type KeyDetail = {
+  /** API calls today and over the last 7 days. */
+  calls: { today: number; week: number };
   id: string; name: string; prefix: string; createdBy: string | null; createdAt: string; lastUsedAt: string | null; revokedAt: string | null; scope: KeyScope; keywordGroups: KeywordGroups; copyable: boolean; access: KeyAccessRules;
   classifier: { enabled: boolean; labelledOnly: boolean; providerName: string; model: string; processed: number; lastError: string | null; lastRunAt: string | null } | null;
   /** Clients given this project (set on the Pengguna page); aiPaused: it has clients and none is active. */
@@ -37,7 +39,12 @@ type KeyDetail = {
   /** How the media pages look for this project (filter drawer). */
   display: { analyzedFilter: boolean; relevanceFilter: boolean };
 };
-type Tab = "overview" | "identity" | "keywords" | "scope" | "ai" | "labels" | "security";
+type Tab = "keywords" | "scope" | "ai" | "labels" | "access" | "general" | "danger";
+const TABS: Tab[] = ["keywords", "scope", "ai", "labels", "access", "general", "danger"];
+/** Tab names of the earlier layout, still in links and bookmarks. */
+const OLD_TABS: Record<string, Tab> = { overview: "keywords", identity: "general", security: "access" };
+/** Sections with their own draft, each saved with its own button. */
+type DraftSection = "general" | "keywords" | "scope";
 
 const sameScope = (a: KeyScope, b: KeyScope) => JSON.stringify(a) === JSON.stringify(b);
 const sameKeywords = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b);
@@ -49,7 +56,7 @@ function aiStatus(ai: KeyDetail["classifier"]) {
 }
 
 /** AI tab: status, provider, progress and the provider balance, with links to the full settings. */
-function AiOverview({ detail }: { detail: KeyDetail }) {
+function AiOverview({ detail, onLabelledOnly, labelledBusy }: { detail: KeyDetail; onLabelledOnly: (on: boolean) => void; labelledBusy: boolean }) {
   const ai = detail.classifier;
   const settings = projectSettingsPath(detail.id, "ai");
   if (!ai) {
@@ -83,21 +90,22 @@ function AiOverview({ detail }: { detail: KeyDetail }) {
         </div>
       </div>
       {ai.lastError && <div className={classes.warning}><IconAlertTriangle size={17} />{ai.lastError}</div>}
+      <DataToggle title="Hanya yang sudah dikategorisasi" checked={ai.labelledOnly} disabled={!!detail.revokedAt || labelledBusy} onChange={onLabelledOnly}
+        description="Aplikasi dan halaman proyek hanya menerima item yang sudah diberi kategori oleh AI. Tersimpan otomatis." />
       <BalanceUsage keyId={detail.id} />
       <AiCosts keyId={detail.id} />
     </div>
   );
 }
 
-/** /projects/[id]/settings — a project's overview and settings, grouped in a side sub-menu. */
+/** /projects/[id]/settings — a project's settings, grouped in a side sub-menu; each section saves on its own. */
 export function ProjectDetail({ keyId }: { keyId: string }) {
   const router = useRouter();
   const detail = useApi<KeyDetail>(`/api/admin/projects/${keyId}`);
   const provinceName = useProvinceNames();
   const searchParams = useSearchParams();
-  const requestedTab = searchParams.get("tab");
-  const tabs: Tab[] = ["overview", "identity", "keywords", "scope", "ai", "labels", "security"];
-  const tab = tabs.includes(requestedTab as Tab) ? requestedTab as Tab : "overview";
+  const requestedTab = searchParams.get("tab") ?? "";
+  const tab: Tab = TABS.includes(requestedTab as Tab) ? requestedTab as Tab : OLD_TABS[requestedTab] ?? "keywords";
   const setTab = (next: Tab) => {
     const url = new URL(window.location.href);
     url.searchParams.set("tab", next);
@@ -106,17 +114,18 @@ export function ProjectDetail({ keyId }: { keyId: string }) {
   const [name, setName] = useState("");
   const [scope, setScope] = useState<KeyScope | null>(null);
   const [busy, setBusy] = useState(false);
-  const [displayBusy, setDisplayBusy] = useState(false);
-  const saveDisplay = async (change: { analyzedFilter?: boolean; relevanceFilter?: boolean }, name: string, on: boolean) => {
-    setDisplayBusy(true);
+  const [quickBusy, setQuickBusy] = useState(false);
+  /** Settings that save at once (switches): media page filters and "only categorised". */
+  const saveNow = async (url: string, body: unknown, message: string) => {
+    setQuickBusy(true);
     try {
-      await post(`/api/admin/projects/${keyId}/display`, change, "PUT");
+      await post(url, body, "PUT");
       await detail.reload();
-      notifications.show({ color: "teal", message: `Filter ${name} ${on ? "ditampilkan" : "disembunyikan"}` });
+      notifications.show({ color: "teal", message });
     } catch (e) {
       notifications.show({ color: "red", message: (e as Error).message });
     } finally {
-      setDisplayBusy(false);
+      setQuickBusy(false);
     }
   };
   const [confirmRevoke, setConfirmRevoke] = useState(false);
@@ -156,22 +165,17 @@ export function ProjectDetail({ keyId }: { keyId: string }) {
   const revoked = !!data?.revokedAt;
   const ready = !!data && !!scope;
 
-  // "Hanya sudah dikategorisasi" lives on the AI categorisation; it is part of the draft and saved with everything else.
-  const savedLabelled = !!data?.classifier?.labelledOnly;
-  const [labelledOnly, setLabelledOnly] = useState<boolean | null>(null);
-  const labelled = labelledOnly ?? savedLabelled;
-  const labelledChanged = !!data?.classifier && labelled !== savedLabelled;
-  const [confirmSave, setConfirmSave] = useState<SaveRequest | null>(null);
-  // Keyword groups: how the Kata kunci tab sorts and counts the list; no effect on the data or the AI.
+  const [confirmSave, setConfirmSave] = useState<(SaveRequest & { section: DraftSection }) | null>(null);
+  // Keyword groups: how the Kata kunci section sorts and counts the list; no effect on the data or the AI.
   const [groups, setGroups] = useState<KeywordGroups>({});
 
   const nameChanged = ready && name.trim() !== data.name;
   const keywordsChanged = ready && !sameKeywords(scope.keywords, data.scope.keywords);
-  const scopeChanged = ready && !sameScope(scope, data.scope);
-  // Everything in the scope except the keywords, which have their own tab.
+  // Everything in the scope except the keywords, which have their own section.
   const paramsChanged = ready && !sameScope({ ...scope, keywords: [] }, { ...data.scope, keywords: [] });
   const groupsChanged = ready && JSON.stringify(parseKeywordGroups(groups, scope.keywords)) !== JSON.stringify(data.keywordGroups ?? {});
-  const dirty = nameChanged || scopeChanged || labelledChanged || groupsChanged;
+  const changed: Record<DraftSection, boolean> = { general: nameChanged, keywords: keywordsChanged || groupsChanged, scope: paramsChanged };
+  const dirty = changed.general || changed.keywords || changed.scope;
   const restrictions = scope ? scopeRestrictions(scope, provinceName) : [];
 
   useEffect(() => {
@@ -202,49 +206,53 @@ export function ProjectDetail({ keyId }: { keyId: string }) {
     } catch { /* Editing remains available when session storage is disabled. */ }
   }, [ready, dirty, revoked, draftKey, data, name, scope]);
 
-  const reset = () => { if (data) { setName(data.name); setScope(data.scope); setGroups(data.keywordGroups ?? {}); setLabelledOnly(null); } };
+  /** What a section saves: its own fields on top of the saved values of the others. */
+  const payload = (section: DraftSection) => {
+    if (!scope || !data) return null;
+    if (section === "general") return { name: name.trim(), scope: data.scope, keywordGroups: data.keywordGroups ?? {} };
+    if (section === "keywords") return { name: data.name, scope: { ...data.scope, keywords: scope.keywords }, keywordGroups: parseKeywordGroups(groups, scope.keywords) };
+    return { name: data.name, scope: { ...scope, keywords: data.scope.keywords }, keywordGroups: data.keywordGroups ?? {} };
+  };
 
-  /** Every change shown as before → after, for the confirmation dialog. */
-  const describeChanges = (): SettingChange[] => {
+  /** Puts a section's fields back to what is saved. */
+  const reset = (section: DraftSection) => {
+    if (!data || !scope) return;
+    if (section === "general") setName(data.name);
+    else if (section === "keywords") { setScope({ ...scope, keywords: data.scope.keywords }); setGroups(data.keywordGroups ?? {}); }
+    else setScope({ ...data.scope, keywords: scope.keywords });
+  };
+
+  /** A section's changes shown as before → after, for the confirmation dialog. */
+  const describeChanges = (section: DraftSection): SettingChange[] => {
     if (!scope || !data) return [];
     const onOff = (v: boolean) => (v ? "Nyala" : "Mati");
     const list = (v: string[]) => (v.length ? v.join(" · ") : "Tanpa batasan");
     const changes: SettingChange[] = [];
-    if (nameChanged) changes.push({ label: "Nama proyek", before: data.name, after: name.trim() });
-    if (keywordsChanged) changes.push({ label: "Kata kunci", before: data.scope.keywords.join(", ") || "Tidak dibatasi", after: scope.keywords.join(", ") || "Tidak dibatasi" });
-    if (scope.analyzedOnly !== data.scope.analyzedOnly) changes.push({ label: "Hanya sudah dianalisis", before: onOff(data.scope.analyzedOnly), after: onOff(scope.analyzedOnly) });
-    const rest = (s: KeyScope) => ({ ...s, keywords: [], analyzedOnly: false });
-    if (!sameScope(rest(scope), rest(data.scope))) {
-      changes.push({ label: "Cakupan data", before: list(scopeRestrictions(rest(data.scope), provinceName)), after: list(scopeRestrictions(rest(scope), provinceName)) });
+    if (section === "keywords") {
+      if (keywordsChanged) changes.push({ label: "Kata kunci", before: data.scope.keywords.join(", ") || "Tidak dibatasi", after: scope.keywords.join(", ") || "Tidak dibatasi" });
+      if (groupsChanged) {
+        const names = (g: KeywordGroups) => groupNames(scope.keywords, g).join(" · ") || "Tanpa kelompok";
+        changes.push({ label: "Kelompok kata kunci", before: names(data.keywordGroups ?? {}), after: names(parseKeywordGroups(groups, scope.keywords)) });
+      }
     }
-    if (labelledChanged) changes.push({ label: "Hanya sudah dikategorisasi", before: onOff(savedLabelled), after: onOff(labelled) });
-    if (groupsChanged) {
-      const names = (g: KeywordGroups) => groupNames(scope.keywords, g).join(" · ") || "Tanpa kelompok";
-      changes.push({ label: "Kelompok kata kunci", before: names(data.keywordGroups ?? {}), after: names(parseKeywordGroups(groups, scope.keywords)) });
+    if (section === "scope") {
+      if (scope.analyzedOnly !== data.scope.analyzedOnly) changes.push({ label: "Hanya sudah dianalisis", before: onOff(data.scope.analyzedOnly), after: onOff(scope.analyzedOnly) });
+      const rest = (s: KeyScope) => ({ ...s, keywords: [], analyzedOnly: false });
+      if (!sameScope(rest(scope), rest(data.scope))) {
+        changes.push({ label: "Cakupan data", before: list(scopeRestrictions(rest(data.scope), provinceName)), after: list(scopeRestrictions(rest(scope), provinceName)) });
+      }
     }
     return changes;
   };
 
-  const save = () => {
-    if (!scope || !data) return;
-    if (name.trim().length < 2) { setTab("identity"); return notifications.show({ color: "red", message: "Nama minimal 2 karakter" }); }
-    // Toggling "analysed only" keeps the existing AI labels; any other scope change starts categorisation over.
-    setConfirmSave({ changes: describeChanges(), ai: data.classifier ? { impact: labelImpact(scope, data.scope), labels: data.classifier.processed } : null });
-  };
-
-  const persist = async () => {
-    if (!scope) return;
+  const persist = async (section: DraftSection) => {
+    const body = payload(section);
+    if (!body) return;
     setBusy(true);
     try {
-      let aiRestarted = false, aiExtended = false;
-      if (nameChanged || scopeChanged || groupsChanged) {
-        const keywordGroups = parseKeywordGroups(groups, scope.keywords);
-        ({ aiRestarted, aiExtended } = await post(`/api/admin/projects/${keyId}`, { name, scope, keywordGroups }, "PATCH") as { aiRestarted: boolean; aiExtended: boolean });
-      }
-      if (labelledChanged) await post(`/api/admin/projects/${keyId}/labelled-only`, { value: labelled }, "PUT");
+      const { aiRestarted, aiExtended } = await post(`/api/admin/projects/${keyId}`, body, "PATCH") as { aiRestarted: boolean; aiExtended: boolean };
       notifications.show({ color: "teal", message: aiRestarted ? "Disimpan. Kategorisasi AI diulang dari awal." : aiExtended ? "Disimpan. Label tetap; post tambahan akan dilabeli bertahap." : "Perubahan disimpan" });
       setConfirmSave(null);
-      setLabelledOnly(null);
       await detail.reload();
     } catch (err) {
       notifications.show({ color: "red", message: (err as Error).message });
@@ -253,6 +261,25 @@ export function ProjectDetail({ keyId }: { keyId: string }) {
     }
   };
 
+  /** Name saves straight away; keywords and scope first show what changes and what happens to the AI labels. */
+  const save = (section: DraftSection) => {
+    if (!scope || !data) return;
+    if (section === "general") {
+      if (name.trim().length < 2) return notifications.show({ color: "red", message: "Nama minimal 2 karakter" });
+      return persist("general");
+    }
+    const next = payload(section)!.scope;
+    setConfirmSave({ section, changes: describeChanges(section), ai: data.classifier ? { impact: labelImpact(next, data.scope), labels: data.classifier.processed } : null });
+  };
+
+  /** Save / cancel under a section with its own draft, shown only while it has changes. */
+  const footer = (section: DraftSection) => (changed[section] && !revoked ? (
+    <>
+      <span className={classes.unsaved} role="status"><IconAlertTriangle size={15} />Belum disimpan</span>
+      <Button variant="secondary" onDark onClick={() => reset(section)} disabled={busy}>Batalkan</Button>
+      <Button variant="primary" icon={IconDeviceFloppy} onClick={() => save(section)} loading={busy}>{busy ? "Menyimpan…" : "Simpan"}</Button>
+    </>
+  ) : undefined);
 
   const rotate = async () => {
     setBusy(true);
@@ -289,18 +316,26 @@ export function ProjectDetail({ keyId }: { keyId: string }) {
     );
   }
 
+  const groupCount = scope ? groupNames(scope.keywords, parseKeywordGroups(groups, scope.keywords)).length : 0;
+  const access = data?.access;
+  const accessSummary = access ? [
+    access.ips.length ? `${access.ips.length} IP` : "",
+    access.origins.length ? `${access.origins.length} domain` : "",
+    access.until ? `sampai ${formatDate(access.until)}` : "",
+  ].filter(Boolean).join(" · ") || "Tanpa pembatasan" : "";
   const items: SectionItem<Tab>[] = ready ? [
-    { id: "overview", label: "Ringkasan", icon: IconLayoutDashboard, summary: revoked ? "Dicabut" : data.lastUsedAt ? `Dipakai ${fromNow(data.lastUsedAt)}` : "Belum pernah dipakai" },
-    { id: "identity", label: "Identitas", icon: IconId, summary: name.trim() || "—", badge: nameChanged ? "diubah" : undefined },
-    { id: "keywords", label: "Kata kunci", icon: IconTag, summary: scope.keywords.length ? scope.keywords.join(", ") : "Tidak dibatasi kata kunci", badge: keywordsChanged ? "diubah" : undefined },
-    { id: "scope", label: "Cakupan data", icon: IconAdjustmentsHorizontal, summary: restrictions.length ? restrictions.join(" · ") : "Tanpa batasan", badge: paramsChanged ? "diubah" : undefined },
+    { id: "keywords", label: "Kata kunci", icon: IconTag, badge: changed.keywords ? "diubah" : undefined,
+      summary: scope.keywords.length ? `${formatNumber(scope.keywords.length)} kata kunci${groupCount ? ` · ${groupCount} kelompok` : ""}` : "Tidak dibatasi kata kunci" },
+    { id: "scope", label: "Cakupan data", icon: IconAdjustmentsHorizontal, summary: restrictions.length ? restrictions.join(" · ") : "Tanpa batasan", badge: changed.scope ? "diubah" : undefined },
     { id: "ai", label: "Kategorisasi AI", icon: IconRobot, summary: aiStatus(data.classifier).text },
-    { id: "labels", label: "Kustomisasi Label", icon: IconTags, summary: "Pilihan label untuk tiap post" },
-    { id: "security", label: "Keamanan", icon: IconShieldLock, summary: revoked ? "Proyek sudah dicabut" : "Salin, buat ulang, atau cabut" },
+    { id: "labels", label: "Label", icon: IconTags, summary: "Label manual dan pelabelan AI" },
+    { id: "access", label: "Akses API", icon: IconShieldLock, summary: revoked ? "Proyek sudah dicabut" : accessSummary },
+    { id: "general", label: "Umum", icon: IconId, summary: name.trim() || "—", badge: changed.general ? "diubah" : undefined },
+    ...(revoked ? [] : [{ id: "danger" as const, label: "Zona bahaya", icon: IconAlertTriangle, summary: "Buat ulang kunci, cabut proyek", tone: "danger" as const }]),
   ] : [];
 
   return (
-    <div className={classes.page} data-dirty={(dirty && !revoked) || undefined}>
+    <div className={classes.page}>
       <Link href="/projects" className={classes.back}><IconArrowLeft size={16} />Proyek</Link>
 
       {!ready ? <Skeleton h={120} radius={22} /> : (
@@ -314,12 +349,12 @@ export function ProjectDetail({ keyId }: { keyId: string }) {
             </div>
             <code>{data.prefix}••••••••</code>
             <ul className={classes.heroMeta}>
-              <li><IconCalendar size={13} />Dibuat {formatDate(data.createdAt)}{data.createdBy && <> oleh <b>{data.createdBy}</b></>}</li>
               <li><IconClock size={13} />{data.lastUsedAt ? `Dipakai ${fromNow(data.lastUsedAt)}` : "Belum pernah dipakai"}</li>
-              <li><IconRobot size={13} />AI {data.aiPaused ? "dijeda: tidak ada instansi aktif" : aiStatus(data.classifier).text.toLowerCase()}</li>
+              <li><IconChartBar size={13} /><b>{formatNumber(data.calls.today)}</b>&nbsp;panggilan API hari ini · {formatNumber(data.calls.week)} dalam 7 hari</li>
               <li><IconUsers size={13} />{data.clients.length
                 ? <>Instansi: {data.clients.map((c, i) => <span key={c.id}>{i ? ", " : ""}<b style={c.active ? undefined : { opacity: .55, textDecoration: "line-through" }}>{c.name}</b></span>)}</>
                 : <>Belum diberikan ke instansi · <Link href="/users" style={{ color: "inherit" }}>atur di Pengguna</Link></>}</li>
+              {data.aiPaused && <li><IconRobot size={13} />AI dijeda: tidak ada instansi aktif</li>}
             </ul>
           </div>
           {!revoked && (
@@ -333,64 +368,21 @@ export function ProjectDetail({ keyId }: { keyId: string }) {
 
       {ready && (
         <SectionLayout nav={<SectionNav items={items} active={tab} onSelect={setTab} />}>
-          {tab === "overview" && (
-            <SectionPanel icon={IconLayoutDashboard} title="Ringkasan" description={dirty ? "Pratinjau perubahan. Simpan untuk menerapkan cakupan ini ke aplikasi." : "Konfigurasi tersimpan yang berlaku untuk aplikasi."}>
-              <div className={classes.tiles}>
-                <button type="button" className={classes.tile} onClick={() => setTab("keywords")} disabled={revoked}>
-                  <small><IconTag size={13} />Kata kunci</small>
-                  {scope.keywords.length
-                    ? <span className={classes.tileChips}>{scope.keywords.map((w) => <em key={w}>{w}</em>)}</span>
-                    : <b>Tidak dibatasi kata kunci</b>}
-                </button>
-                <button type="button" className={classes.tile} onClick={() => setTab("scope")} disabled={revoked}>
-                  <small><IconAdjustmentsHorizontal size={13} />Cakupan data</small>
-                  <b>{scopeRestrictions(scope, provinceName).join(" · ") || "Tanpa batasan tambahan"}</b>
-                </button>
-                <button type="button" className={classes.tile} onClick={() => setTab("ai")}>
-                  <small><IconRobot size={13} />Kategorisasi AI</small>
-                  <b>{aiStatus(data.classifier).text}</b>
-                  {data.classifier && <span>{data.classifier.providerName} · {data.classifier.model}</span>}
-                </button>
-                <div className={classes.tile}>
-                  <small><IconClock size={13} />Terakhir dipakai</small>
-                  <b>{data.lastUsedAt ? fromNow(data.lastUsedAt) : "Belum pernah"}</b>
-                  {data.lastUsedAt && <span>{formatDate(data.lastUsedAt)}</span>}
-                </div>
-              </div>
-              <p className={classes.stepHint}>Klik kotak kata kunci, cakupan, atau AI untuk mengubahnya.</p>
-            </SectionPanel>
-          )}
-
-          {tab === "identity" && (
-            <SectionPanel icon={IconId} title="Identitas" description="Nama tampilan proyek. Nilai kunci tidak berubah, jadi aplikasi tidak perlu diperbarui.">
-              <TextInput classNames={keyInputClasses} label="Nama aplikasi" value={name} disabled={revoked || busy} maxLength={80} onChange={(e) => setName(e.currentTarget.value)} />
-            </SectionPanel>
-          )}
-          {tab === "identity" && (
-            <SectionPanel icon={IconAdjustmentsHorizontal} title="Tampilan halaman media" description="Pilihan filter yang muncul untuk proyek ini di Filter lanjutan. Disimpan langsung.">
-              <DataToggle title="Filter Label emosi" description="Pilihan Sudah dianalisis / Belum / Semua. Mati: tidak ditampilkan, hasil tetap hanya yang sudah dianalisis."
-                checked={data.display.analyzedFilter} disabled={revoked || displayBusy} onChange={(on) => saveDisplay({ analyzedFilter: on }, "Label emosi", on)} />
-              <DataToggle title="Filter Relevansi" description="Pilihan Relevan / Watchlist / Tidak relevan / Semua (media sosial). Mati: tidak ditampilkan, post tidak relevan tetap disembunyikan."
-                checked={data.display.relevanceFilter} disabled={revoked || displayBusy} onChange={(on) => saveDisplay({ relevanceFilter: on }, "Relevansi", on)} />
-            </SectionPanel>
-          )}
-
           {tab === "keywords" && (
-            <SectionPanel icon={IconTag} title="Kata kunci" description="Aplikasi hanya menerima post dan berita yang menyebut salah satu kata kunci.">
+            <SectionPanel icon={IconTag} title="Kata kunci" description="Aplikasi hanya menerima post dan berita yang menyebut salah satu kata kunci." footer={footer("keywords")}>
               <KeywordTable keyId={data.id} scope={scope} saved={data.scope.keywords} onChange={setScope} groups={groups} onGroupsChange={setGroups} disabled={revoked || busy} />
-              {keywordsChanged && data.classifier && (labelImpact(scope, data.scope) === "restart"
+              {keywordsChanged && data.classifier && (labelImpact({ ...data.scope, keywords: scope.keywords }, data.scope) === "restart"
                 ? <div className={classes.warning}><IconAlertTriangle size={17} />Menghapus kata kunci akan mengulang kategorisasi AI dari awal, karena sebagian post berlabel tidak lagi masuk proyek.</div>
                 : <div className={classes.stepHint}>Label kategorisasi AI tetap dipakai. Post yang masuk lewat kata kunci baru dilabeli bertahap; post yang sudah berlabel tidak diproses ulang.</div>)}
             </SectionPanel>
           )}
 
           {tab === "scope" && (
-            <SectionPanel icon={IconAdjustmentsHorizontal} title="Cakupan data" description="Batasan tetap yang dikunci di server. Aplikasi bisa menyaring lebih sempit, tapi tidak bisa melewatinya.">
-              <fieldset disabled={revoked || busy} className={classes.fieldset}><ScopeParams bare scope={scope} onChange={setScope}
-                labelled={{ checked: labelled, available: !!data.classifier, onChange: setLabelledOnly }} /></fieldset>
+            <SectionPanel icon={IconAdjustmentsHorizontal} title="Cakupan data" description="Batasan tetap yang dikunci di server. Aplikasi bisa menyaring lebih sempit, tapi tidak bisa melewatinya." footer={footer("scope")}>
+              <fieldset disabled={revoked || busy} className={classes.fieldset}><ScopeParams bare scope={scope} onChange={setScope} /></fieldset>
               {/* Only a change that lets in different items invalidates the stored AI labels; the "analysed only" switch doesn't. */}
               {paramsChanged && data.classifier && (() => {
-                const impact = labelImpact(scope, data.scope);
+                const impact = labelImpact({ ...scope, keywords: data.scope.keywords }, data.scope);
                 if (impact === "keep") return <div className={classes.stepHint}>Label kategorisasi AI tetap dipakai. Item yang belum dianalisis hanya disembunyikan dari API.</div>;
                 if (impact === "extend") return <div className={classes.stepHint}>Label kategorisasi AI tetap dipakai. Post yang belum dianalisis ikut masuk dan dilabeli bertahap; post yang sudah berlabel tidak diproses ulang.</div>;
                 return <div className={classes.warning}><IconAlertTriangle size={17} />Perubahan ini memasukkan data yang berbeda, jadi kategorisasi AI akan diulang dari awal agar label sesuai cakupan baru.</div>;
@@ -400,57 +392,71 @@ export function ProjectDetail({ keyId }: { keyId: string }) {
 
           {tab === "ai" && (
             <SectionPanel icon={IconRobot} title="Kategorisasi AI" description="Ringkasan kategorisasi dan saldo penyedia. Prompt dan kategori diatur di halaman pengaturan AI.">
-              <AiOverview detail={data} />
+              <AiOverview detail={data} labelledBusy={quickBusy}
+                onLabelledOnly={(on) => saveNow(`/api/admin/projects/${keyId}/labelled-only`, { value: on }, on ? "Hanya item yang sudah dikategorisasi yang diterima" : "Semua item diterima, juga yang belum dikategorisasi")} />
             </SectionPanel>
           )}
           {tab === "ai" && data.classifier?.enabled && <ClassifierResults keyId={data.id} />}
 
           {tab === "labels" && (
-            <SectionPanel icon={IconTags} title="Kustomisasi Label" description="Pilihan label yang diberikan orang pada tiap post atau berita proyek ini. Terpisah dari kategorisasi AI.">
+            <SectionPanel icon={IconTags} title="Label" description="Pilihan label yang diberikan pada tiap post atau berita proyek ini, oleh admin atau pelabelan AI. Terpisah dari kategorisasi AI.">
               <ManualLabelSettings keyId={data.id} resultType={data.scope.types[0] ?? "social"} />
             </SectionPanel>
           )}
 
-          {tab === "security" && (
-            <SectionPanel icon={IconShieldLock} title="Keamanan" description="Salin kunci untuk menghubungkan aplikasi, buat ulang jika bocor, atau cabut untuk menghentikan akses.">
+          {tab === "access" && (
+            <SectionPanel icon={IconShieldLock} title="Akses API" description="Kunci API proyek ini dan dari mana saja kunci itu boleh dipakai.">
               {revoked ? (
                 <p className={classes.stepHint}>Proyek ini dicabut pada {formatDate(data.revokedAt!)}. Aplikasi yang memakainya mendapat 401.</p>
               ) : (
                 <>
-                <div className={classes.keyBox}>
-                  <div>
-                    <b>Nilai kunci</b>
-                    <p>{data.copyable ? "Salin untuk dipasang di aplikasi. Perlakukan seperti kata sandi." : "Kunci proyek ini dibuat sebelum penyimpanan terenkripsi, jadi nilainya tidak bisa disalin. Buat ulang kunci untuk mendapat nilai baru yang bisa disalin."}</p>
+                  <div className={classes.keyBox}>
+                    <div>
+                      <b>Kunci API</b>
+                      <p>{data.copyable ? "Pasang di aplikasi yang memanggil API. Perlakukan seperti kata sandi." : "Kunci proyek ini dibuat sebelum penyimpanan terenkripsi, jadi nilainya tidak bisa disalin. Buat ulang kunci di Zona bahaya untuk mendapat nilai baru yang bisa disalin."}</p>
+                    </div>
+                    <CopyKeyButton keyId={data.id} copyable={data.copyable} size="md" onDark label="Salin kunci" />
                   </div>
-                  <CopyKeyButton keyId={data.id} copyable={data.copyable} size="md" onDark label="Salin kunci" />
-                </div>
-                <KeyAccess keyId={data.id} saved={data.access} onSaved={detail.reload} />
-                <div className={classes.keyBox}>
-                  <div>
-                    <b>Buat ulang kunci</b>
-                    <p>Membuat nilai kunci baru. Nilai lama langsung tidak berlaku, jadi aplikasi harus diperbarui. Nama, cakupan, dan hasil kategorisasi AI tetap.</p>
-                  </div>
-                  <Button onDark variant="secondary" icon={IconRefresh} disabled={dirty || busy} title={dirty ? "Simpan atau batalkan perubahan sebelum membuat ulang kunci" : undefined} onClick={() => setConfirmRotate(true)}>Buat ulang kunci</Button>
-                </div>
-                <div className={classes.dangerBox}>
-                  <div><b>Cabut proyek</b><p>Aplikasi yang memakai proyek ini langsung kehilangan akses. Tidak bisa dibatalkan; buat proyek baru bila perlu.</p></div>
-                  <Button variant="danger" icon={IconShieldOff} disabled={busy} onClick={() => setConfirmRevoke(true)}>Cabut proyek</Button>
-                </div>
+                  <KeyAccess keyId={data.id} saved={data.access} onSaved={detail.reload} />
                 </>
               )}
+            </SectionPanel>
+          )}
+
+          {tab === "general" && (
+            <SectionPanel icon={IconId} title="Nama proyek" description="Nama tampilan proyek. Kunci API tidak berubah, jadi aplikasi tidak perlu diperbarui." footer={footer("general")}>
+              <TextInput classNames={keyInputClasses} label="Nama proyek" value={name} disabled={revoked || busy} maxLength={80} onChange={(e) => setName(e.currentTarget.value)} />
+              <p className={classes.stepHint}>Dibuat {formatDate(data.createdAt)}{data.createdBy && <> oleh <b>{data.createdBy}</b></>}.</p>
+            </SectionPanel>
+          )}
+          {tab === "general" && (
+            <SectionPanel icon={IconAdjustmentsHorizontal} title="Tampilan halaman media" description="Pilihan filter yang muncul untuk proyek ini di Filter lanjutan. Tersimpan otomatis.">
+              <DataToggle title="Filter Label emosi" description="Pilihan Sudah dianalisis / Belum / Semua. Mati: tidak ditampilkan, hasil tetap hanya yang sudah dianalisis."
+                checked={data.display.analyzedFilter} disabled={revoked || quickBusy} onChange={(on) => saveNow(`/api/admin/projects/${keyId}/display`, { analyzedFilter: on }, `Filter Label emosi ${on ? "ditampilkan" : "disembunyikan"}`)} />
+              <DataToggle title="Filter Relevansi" description="Pilihan Relevan / Watchlist / Tidak relevan / Semua (media sosial). Mati: tidak ditampilkan, post tidak relevan tetap disembunyikan."
+                checked={data.display.relevanceFilter} disabled={revoked || quickBusy} onChange={(on) => saveNow(`/api/admin/projects/${keyId}/display`, { relevanceFilter: on }, `Filter Relevansi ${on ? "ditampilkan" : "disembunyikan"}`)} />
+            </SectionPanel>
+          )}
+
+          {tab === "danger" && !revoked && (
+            <SectionPanel icon={IconAlertTriangle} title="Zona bahaya" description="Tindakan yang langsung memutus aplikasi yang memakai proyek ini.">
+              <div className={classes.keyBox}>
+                <div>
+                  <b>Buat ulang kunci</b>
+                  <p>Membuat nilai kunci baru. Nilai lama langsung tidak berlaku, jadi aplikasi harus diperbarui. Nama, cakupan, dan hasil kategorisasi AI tetap.</p>
+                </div>
+                <Button onDark variant="secondary" icon={IconRefresh} disabled={busy} onClick={() => setConfirmRotate(true)}>Buat ulang kunci</Button>
+              </div>
+              <div className={classes.dangerBox}>
+                <div><b>Cabut proyek</b><p>Aplikasi yang memakai proyek ini langsung kehilangan akses. Tidak bisa dibatalkan; buat proyek baru bila perlu.</p></div>
+                <Button variant="danger" icon={IconShieldOff} disabled={busy} onClick={() => setConfirmRevoke(true)}>Cabut proyek</Button>
+              </div>
             </SectionPanel>
           )}
         </SectionLayout>
       )}
 
-      {/* Changes can span several tabs, so saving lives in one bar that follows the page. */}
-      <div className={classes.saveBar} data-visible={(dirty && !revoked) || undefined} aria-hidden={!dirty || revoked} inert={!dirty || revoked}>
-        <span role="status"><IconAlertTriangle size={16} />Ada perubahan yang belum disimpan</span>
-        <Button onDark variant="secondary" onClick={reset} disabled={busy}>Batalkan</Button>
-        <Button variant="primary" icon={IconDeviceFloppy} onClick={save} loading={busy}>{busy ? "Menyimpan…" : "Simpan perubahan"}</Button>
-      </div>
-
-      <SaveConfirm request={confirmSave} onClose={() => setConfirmSave(null)} onConfirm={persist} loading={busy} />
+      <SaveConfirm request={confirmSave} onClose={() => setConfirmSave(null)} onConfirm={() => confirmSave && persist(confirmSave.section)} loading={busy} />
 
       <Modal aria-label={rotated ? "Proyek baru" : "Konfirmasi buat ulang kunci"} opened={confirmRotate || !!rotated} onClose={() => { setConfirmRotate(false); setRotated(null); }} centered size={rotated ? "lg" : "md"} radius={20} padding={0}
         withCloseButton={false} overlayProps={{ backgroundOpacity: 0.55, blur: 6 }} transitionProps={{ transition: "pop", duration: 200 }}>

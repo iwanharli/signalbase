@@ -179,14 +179,10 @@
   background: rgba(244,63,94,.08); border: 1px solid rgba(244,63,94,.28); }
 .dangerBox b { font-size: 14px; color: #fda4af; }
 .dangerBox p { margin: 2px 0 0; max-width: 460px; font-size: 13px; line-height: 1.55; color: rgba(255,255,255,.6); }
-.saveBar { position: fixed; left: 50%; bottom: 20px; z-index: 160; display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 16px; border-radius: 16px; color: #fff;
-  background: rgba(13,11,31,.94); backdrop-filter: blur(14px); border: 1px solid rgba(167,139,250,.3); box-shadow: 0 20px 50px -20px rgba(46,16,101,.9);
-  transform: translate(-50%, 140%); opacity: 0; pointer-events: none; transition: transform 320ms cubic-bezier(.22,1,.36,1), opacity 240ms; }
-.saveBar[data-visible] { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
-.saveBar > span { display: inline-flex; align-items: center; gap: 7px; margin-right: 6px; font-size: 13px; font-weight: 600; color: #fdba74; white-space: nowrap; }
-@media (max-width: 620px) { .saveBar { left: 12px; right: 12px; transform: translateY(140%); flex-wrap: wrap; } .saveBar[data-visible] { transform: none; } .saveBar > span { flex-basis: 100%; } }
+/* "Belum disimpan" in a section footer (each section saves on its own). */
+.unsaved { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; font-size: 13px; font-weight: 600; color: #fdba74; }
 
-/* Key value and rotation boxes (Keamanan tab) */
+/* Key value and rotation boxes (Akses API, Zona bahaya) */
 .keyBox { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 16px; border-radius: 14px;
   background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.08); }
 .keyBox b { font-size: 14px; }
@@ -222,31 +218,16 @@
 .heroMeta svg { color: #a5b4fc; }
 .heroActions { position: relative; display: flex; flex-wrap: wrap; gap: 8px; align-self: center; }
 
-/* Overview tiles */
-.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.tile { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; padding: 14px 16px; border-radius: 14px; text-align: left;
-  font-family: inherit; color: #fff; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); transition: border-color 160ms, background 160ms, transform 160ms; }
-button.tile { cursor: pointer; }
-button.tile:hover:not(:disabled) { border-color: rgba(167,139,250,.45); background: rgba(124,58,237,.1); transform: translateY(-1px); }
-button.tile:disabled { cursor: default; }
-.tile small { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: rgba(255,255,255,.5); }
-.tile small svg { color: #67e8f9; }
-.tile b { font-size: 14.5px; font-weight: 700; line-height: 1.4; }
-.tile > span { font-size: 12.5px; color: rgba(255,255,255,.55); }
-.tileChips { display: flex; flex-wrap: wrap; gap: 5px; }
-.tileChips em { font-style: normal; padding: 2px 9px; border-radius: 7px; font-size: 12.5px; font-weight: 700; color: #fff; background: linear-gradient(135deg, #6d28d9, #7c3aed); }
-@media (max-width: 760px) { .tiles { grid-template-columns: 1fr; } .heroActions { width: 100%; } }
+@media (max-width: 760px) { .heroActions { width: 100%; } }
 .restartList { width: 100%; margin: 6px 0; padding: 4px 14px; list-style: none; border-radius: 14px; text-align: left; background: var(--mantine-color-gray-0); border: 1px solid var(--mantine-color-default-border); }
 .restartList li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; font-size: 13px; }
 .restartList li + li { border-top: 1px solid var(--mantine-color-default-border); }
 .restartList span { color: var(--mantine-color-dimmed); }
 .restartList b { font-size: 13px !important; font-weight: 700 !important; }
 
-.page[data-dirty] { padding-bottom: 110px; }
-@media (max-width: 620px) { .page[data-dirty] { padding-bottom: 160px; } }
 .detailHero { box-shadow: 0 8px 24px -20px rgba(46,16,101,.5) !important; }
 .heroIcon, .aiEmptyIcon { box-shadow: none; }
-.tile small, .aiStats small { font-size: 12px; letter-spacing: .2px; color: rgba(255,255,255,.72); }
+.aiStats small { font-size: 12px; letter-spacing: .2px; color: rgba(255,255,255,.72); }
 .stepHint, .keyBox p { color: rgba(255,255,255,.75); }
 
 /* Compact AI summary: identity · balance · actions in one strip */
@@ -357,14 +338,8 @@ button.tile:disabled { cursor: default; }
     background: var(--mantine-color-cyan-light);
     border-color: color-mix(in srgb, var(--mantine-color-cyan-5) 35%, transparent)
 }
-:global([data-mantine-color-scheme="dark"]) .saveBar {
-    border: 1px solid hsl(255 45% 30% / 0.3)
-}
 :global([data-mantine-color-scheme="dark"]) .detailHero {
     border: 1px solid hsl(255 45% 30% / 0.18) !important
-}
-:global([data-mantine-color-scheme="dark"]) button.tile:hover:not(:disabled) {
-    border-color: hsl(255 45% 30% / 0.45)
 }
 :global([data-mantine-color-scheme="dark"]) .restartList {
     background: var(--mantine-color-dark-6)

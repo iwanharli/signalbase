@@ -6,7 +6,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 | Tanggal | Yang ditambahkan |
 |---|---|
-| [2026-12-14](#2026-12-14) | Kesegaran data collector per platform di Beranda (staf); kategorisasi AI proyek berkeyword banyak tidak lagi timeout; paket langganan dan tagihan dihapus; Command Center dihapus; 7 jam data terbaru tidak lagi tersembunyi; daftar dan hitungan proyek berkeyword banyak dari pencocokan tersimpan; statistik dan insights Beranda proyek berkeyword banyak tidak lagi timeout |
+| [2026-12-14](#2026-12-14) | Kesegaran data collector per platform di Beranda (staf); kategorisasi AI proyek berkeyword banyak tidak lagi timeout; paket langganan dan tagihan dihapus; Command Center dihapus; halaman Pengaturan proyek ditata ulang; 7 jam data terbaru tidak lagi tersembunyi; daftar dan hitungan proyek berkeyword banyak dari pencocokan tersimpan; statistik dan insights Beranda proyek berkeyword banyak tidak lagi timeout |
 | [2026-12-13](#2026-12-13) | Gambar kembar per item di API publik |
 | [2026-12-10](#2026-12-10) | Topologi per isu dan ontologi proyek di API publik |
 | [2026-12-04](#2026-12-04) | Batas waktu akses API per proyek |
@@ -30,6 +30,13 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 ### Diubah
 
+- **Halaman Pengaturan proyek ditata ulang** supaya tidak membingungkan.
+  - Tiap bagian menyimpan sendiri: tombol Simpan/Batalkan muncul di bawah bagian yang diubah (Kata kunci, Cakupan data, Nama proyek). Bar simpan bersama lintas tab dihapus. Sakelar (filter halaman media, "Hanya yang sudah dikategorisasi") tersimpan otomatis dan ditandai begitu.
+  - Urutan bagian: Kata kunci, Cakupan data, Kategorisasi AI, Label, Akses API, Umum, Zona bahaya. Tab Ringkasan dihapus karena mengulang isi header dan menu.
+  - Header menampilkan panggilan API hari ini dan 7 hari terakhir.
+  - Ringkasan menu Kata kunci kini singkat ("346 kata kunci · 12 kelompok"), bukan seluruh daftar.
+  - Isian dipindah ke tempat logisnya: "Hanya yang sudah dikategorisasi" ke Kategorisasi AI, filter halaman media ke Umum, buat ulang kunci dan cabut proyek ke Zona bahaya (terpisah dari Akses API).
+  - Istilah: "Nama aplikasi" → "Nama proyek", "Kustomisasi Label" → "Label", "Keamanan" → "Akses API". Tautan lama `?tab=overview|identity|security` tetap dibuka ke bagian yang sesuai.
 - **Lebih sedikit kode dikirim ke database sumber.** Jaringan ke database sumber lambat (ping ±195 ms; 10.000 kode ±1,8 dtk, 50.000 kode ±20 dtk), jadi besar array kode menentukan waktu query.
   - Kode gambar proyek (item yang cocok lewat teks gambar/ucapan video) kini membawa waktu terbitnya dan dipotong ke rentang tanggal permintaan, seperti pencocokan tersimpan; sebelumnya semuanya dikirim di setiap query (Polisi 8.006, PPIS 11.756).
   - `filterCodes` memotong pencocokan tersimpan dan kode gambar ke kode yang diperiksa saja (filter kategori AI, penanda "kata kunci di gambar").

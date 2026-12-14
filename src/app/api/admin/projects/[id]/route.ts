@@ -29,7 +29,11 @@ export const GET = adminRoute(async (_req: Request, { params }: Context) => {
     },
   });
   if (!key) return NextResponse.json({ error: "Proyek tidak ditemukan" }, { status: 404 });
+  // API calls today and over the last 7 days (Jakarta days), for the page header.
+  const day = (offset: number) => new Date(Date.now() - offset * 86_400_000).toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+  const usage = await prisma.projectUsage.findMany({ where: { projectId: id, day: { gte: day(6) } }, select: { day: true, count: true } });
   return NextResponse.json({
+    calls: { today: usage.find((u) => u.day === day(0))?.count ?? 0, week: usage.reduce((sum, u) => sum + u.count, 0) },
     id: key.id, name: key.name, prefix: key.prefix, createdBy: key.createdBy, createdAt: key.createdAt, lastUsedAt: key.lastUsedAt, revokedAt: key.revokedAt,
     keywords: key.keywords, scope: parseKeyScope(key.scope, key.keywords), keywordGroups: parseKeywordGroups(key.keywordGroups, key.keywords),
     copyable: !!key.keyEnc,
