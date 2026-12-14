@@ -59,3 +59,16 @@ test("cursor window trims stored matches to the cursor's side", async () => {
   assert.deepEqual(codesFor(cursorWindow("older", "2026-11-27T10:00:00.000000")), ["b", "c", "d", "e"]);
   assert.deepEqual(Object.fromEntries(cursorWindow("older", "2026-11-27T10:00:00.000000")), { from: "2026-11-20", to: "2026-11-27" });
 });
+
+test("mergeBetween: one timeline of stored and image matches, each code once, nothing after `until`", async () => {
+  const { mergeBetween } = await import("../src/lib/media/matchSet");
+  const images: MatchSet = { coverFrom: "", codes: ["x", "c", "y"], at: ["2026-11-20T09:00:00", "2026-11-21T23:59:59", "2026-11-27T11:00:00"] };
+  assert.deepEqual(mergeBetween(set, images, "2026-11-20", null, "2026-11-27T10:30:00"), ["b", "x", "c", "d", "e"]);
+  assert.deepEqual(mergeBetween(set, undefined, "2026-11-21", "2026-11-22", "9999"), ["c", "d"]);
+  assert.deepEqual(mergeBetween(undefined, images, null, null, "9999"), ["x", "c", "y"]);
+});
+
+test("onlyCodes keeps the given codes with their times", async () => {
+  const { onlyCodes } = await import("../src/lib/media/matchSet");
+  assert.deepEqual(onlyCodes(set, new Set(["b", "e", "zz"])), { coverFrom: "2026-09-01", codes: ["b", "e"], at: ["2026-11-20T08:00:00", "2026-11-27T10:00:00"] });
+});

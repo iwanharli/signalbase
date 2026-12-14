@@ -28,8 +28,9 @@ export const keyScopeSchema = z.object({
 
 export type KeyScope = z.infer<typeof keyScopeSchema> & {
   /** Server only, never stored: items the project matches through the text in their images (media worker), which count
-   *  as matching its keywords. Attached by withImageCodes (server/media/textSignals.ts). */
-  imageCodes?: Partial<Record<MediaType, string[]>>;
+   *  as matching its keywords, with their publish times, so queries send only those of the requested dates. Attached by
+   *  withImageCodes (server/media/textSignals.ts). */
+  imageCodes?: MatchSets;
   /** Server only: items whose image text matches the request's search (?q=), which count as matching it. */
   imageSearch?: Partial<Record<MediaType, string[]>>;
   /** Server only: the project's keyword matches stored ahead of time (long keyword lists, server/projectMatches.ts);

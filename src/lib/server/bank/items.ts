@@ -1,10 +1,11 @@
 // Reading posts and articles from the source database.
 import { decodeTextEntities } from "@/lib/media/text";
-import type { KeyScope } from "@/lib/media/keyScope";
+import { OPEN_SCOPE, type KeyScope } from "@/lib/media/keyScope";
+import { onlyCodes, type MatchSets } from "@/lib/media/matchSet";
 import type { Analysis, Author, MediaItem, MediaType, Relevance } from "@/lib/media/types";
 import { sharedCache } from "./cache";
 import { bankPool, REQUEST_TIMEOUT_MS, withLongTimeout } from "./pool";
-import { buildWhere, COLUMNS } from "./query";
+import { buildWhere, COLUMNS, storedItems } from "./query";
 import { cleanSummary } from "./summary";
 
 const RELEVANCE: Relevance[] = ["include", "watchlist", "exclude"];
@@ -131,6 +132,8 @@ export async function fetchItemsByCode(type: MediaType, codes: string[]): Promis
 const pageCodesCache = sharedCache<string[]>("bank.pageCodes", { ttlMs: 60_000, maxEntries: 400, staleWhileRevalidate: true });
 
 export async function listItems(type: MediaType, params: URLSearchParams, scope: KeyScope, { limit, offset }: { limit: number; offset: number }) {
+  const stored = storedItems(type, params, scope);
+  if (stored) return fetchItemsByCode(type, await checkedPage(type, params, stored, { limit, offset }));
   const c = COLUMNS[type];
   const { where, values } = buildWhere(type, params, scope);
   const direction = params.get("sort") === "oldest" ? "ASC" : "DESC";
@@ -148,7 +151,10 @@ export async function listItems(type: MediaType, params: URLSearchParams, scope:
 export async function filterCodes(type: MediaType, params: URLSearchParams, scope: KeyScope, codes: string[]): Promise<string[]> {
   if (!codes.length) return [];
   const c = COLUMNS[type];
-  const { where, values } = buildWhere(type, params, scope);
+  // Only the given codes can come back, so the project's stored and image-text matches are cut to those before sending.
+  const wanted = new Set(codes);
+  const narrow = (sets?: MatchSets) => sets?.[type] ? { ...sets, [type]: onlyCodes(sets[type], wanted) } : sets;
+  const { where, values } = buildWhere(type, params, { ...scope, matched: narrow(scope.matched), imageCodes: narrow(scope.imageCodes) });
   const direction = params.get("sort") === "oldest" ? "ASC" : "DESC";
   const codesParam = `$${values.length + 1}`;
   const { rows } = await bankPool().query<{ code: string }>(
@@ -156,6 +162,27 @@ export async function filterCodes(type: MediaType, params: URLSearchParams, scop
     [...values, codes],
   );
   return rows.map((r) => r.code);
+}
+
+/** Extra codes checked per round, for the few the source drops (spam, a time outside the valid window). */
+const CHECK_SLACK = 50;
+
+/**
+ * One page of a project's stored items (oldest first): ordered and paged in Signalbase, while the source database only
+ * confirms the candidates of the page (and those before it) against its fixed rules, a page's worth of codes at a time.
+ */
+async function checkedPage(type: MediaType, params: URLSearchParams, stored: string[], { limit, offset }: { limit: number; offset: number }) {
+  const newestFirst = params.get("sort") !== "oldest";
+  const at = (i: number) => stored[newestFirst ? stored.length - 1 - i : i];
+  const need = offset + limit;
+  const kept: string[] = [];
+  for (let pos = 0; kept.length < need && pos < stored.length;) {
+    const chunk = Array.from({ length: Math.min(need - kept.length + CHECK_SLACK, stored.length - pos) }, (_, i) => at(pos + i));
+    pos += chunk.length;
+    const valid = new Set(await filterCodes(type, params, OPEN_SCOPE, chunk));
+    kept.push(...chunk.filter((code) => valid.has(code)));
+  }
+  return kept.slice(offset, need);
 }
 
 export type TimeCursor = { ts: string; code: string };

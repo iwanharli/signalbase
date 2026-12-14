@@ -100,7 +100,8 @@ export const GET = adminRoute(async (req: Request, { params }: Context, _usernam
       keyId ? aiCheckedCodes(keyId, type, codes) : null,
     ]);
     // "Kata kunci di gambar": on the page, items the project matches by image text whose own text doesn't match.
-    const viaImage = items.map((i) => i.code).filter((c) => scope.imageCodes?.[type]?.includes(c));
+    const imageSet = new Set(scope.imageCodes?.[type]?.codes);
+    const viaImage = items.map((i) => i.code).filter((c) => imageSet.has(c));
     const captionMatched = viaImage.length
       ? new Set(await filterCodes(type, new URLSearchParams(), { ...scope, imageCodes: undefined, imageSearch: undefined }, viaImage))
       : new Set<string>();

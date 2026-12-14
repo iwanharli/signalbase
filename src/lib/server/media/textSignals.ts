@@ -3,6 +3,7 @@
 // post whose caption doesn't name a project keyword ("😡😡" under a poster saying "...Polri...") count for that project:
 // the source-database queries of a project include those codes (withImageCodes → bank/query.ts scopeConditions).
 import { parseKeyScope, type KeyScope } from "@/lib/media/keyScope";
+import type { MatchSets } from "@/lib/media/matchSet";
 import type { MediaType } from "@/lib/media/types";
 import { detectActionCall, keyText, mergeKeyText, narrativeKey, numericClaims, speechLines, splitJoinedText, type OcrLine } from "@/lib/mediaVisual";
 import { wordFreq } from "./wordFrequencies";
@@ -133,22 +134,29 @@ export async function imageKeywordMatches(type: MediaType, codes: string[], keyw
 
 // ── For the source-database queries of a project ──────────────────────────────────────────────────────────────────────
 
-type ImageCodes = Partial<Record<MediaType, string[]>>;
-const codesCache = sharedCache<ImageCodes>("media.imageCodes", { ttlMs: 60_000, maxEntries: 200, staleWhileRevalidate: true });
+const codesCache = sharedCache<MatchSets>("media.imageCodes", { ttlMs: 60_000, maxEntries: 200, staleWhileRevalidate: true });
 
 /**
  * Item codes a project matches only through image text (within the retention period). An outlet's default picture
  * (placeholder: the same image on many of its articles) does not count: its text says nothing about the article, and a
  * banner reading "POLISI" let every article carrying it into the scope.
  */
-export function imageCodesFor(keyId: string): Promise<ImageCodes> {
+export function imageCodesFor(keyId: string): Promise<MatchSets> {
   return codesCache(keyId, async () => {
     const since = new Date(Date.now() - RETENTION_DAYS * 86_400_000).toISOString().slice(0, 23);
-    const rows = await prisma.$queryRaw<{ type: MediaType; code: string }[]>`
-      SELECT DISTINCT l.type, l.code FROM "MediaLink" l JOIN "MediaAsset" a ON a.id = l."assetId"
-      WHERE ${keyId} = ANY(l."imageKeys") AND l."publishedAt" >= ${since}::timestamp AND NOT a.placeholder`;
-    const out: ImageCodes = {};
-    for (const r of rows) (out[r.type] ??= []).push(r.code);
+    // Oldest first with their publish time as the source writes it (Jakarta wall clock), like the stored keyword matches
+    // (lib/media/matchSet.ts); MediaLink keeps the real instant (UTC).
+    const rows = await prisma.$queryRaw<{ type: MediaType; code: string; at: string }[]>`
+      SELECT l.type, l.code, to_char(min(l."publishedAt") AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD"T"HH24:MI:SS') at
+      FROM "MediaLink" l JOIN "MediaAsset" a ON a.id = l."assetId"
+      WHERE ${keyId} = ANY(l."imageKeys") AND l."publishedAt" >= ${since}::timestamp AND NOT a.placeholder
+      GROUP BY l.type, l.code ORDER BY at`;
+    const out: MatchSets = {};
+    for (const r of rows) {
+      const set = (out[r.type] ??= { coverFrom: since.slice(0, 10), codes: [], at: [] });
+      set.codes.push(r.code);
+      set.at.push(r.at);
+    }
     return out;
   });
 }
@@ -159,7 +167,7 @@ export async function withImageCodes(keyId: string | null | undefined, scope: Ke
   let out = scope;
   try {
     const imageCodes = await imageCodesFor(keyId);
-    if (imageCodes.social?.length || imageCodes.online?.length) out = { ...out, imageCodes };
+    if (imageCodes.social?.codes.length || imageCodes.online?.codes.length) out = { ...out, imageCodes };
   } catch { /* plain scope */ }
   // A long keyword list: its matches stored ahead of time, once ready (server/projectMatches.ts).
   if (usesMatches(scope.keywords)) {

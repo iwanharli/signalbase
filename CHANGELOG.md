@@ -6,7 +6,7 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 
 | Tanggal | Yang ditambahkan |
 |---|---|
-| [2026-12-14](#2026-12-14) | Kesegaran data collector per platform di Beranda (staf); kategorisasi AI proyek berkeyword banyak tidak lagi timeout; paket langganan dan tagihan dihapus; 7 jam data terbaru tidak lagi tersembunyi |
+| [2026-12-14](#2026-12-14) | Kesegaran data collector per platform di Beranda (staf); kategorisasi AI proyek berkeyword banyak tidak lagi timeout; paket langganan dan tagihan dihapus; 7 jam data terbaru tidak lagi tersembunyi; daftar dan hitungan proyek berkeyword banyak dari pencocokan tersimpan |
 | [2026-12-13](#2026-12-13) | Gambar kembar per item di API publik |
 | [2026-12-10](#2026-12-10) | Topologi per isu dan ontologi proyek di API publik |
 | [2026-12-04](#2026-12-04) | Batas waktu akses API per proyek |
@@ -26,6 +26,13 @@ Semua perubahan penting pada Signalbase dicatat di sini. Format mengikuti [Keep 
 ### Dihapus
 
 - **Paket langganan dan tagihan.** Halaman `/billing/[id]`, API `/api/admin/billing`, bagian Tagihan di halaman Pengguna, halaman `/pricing` (sudah tersembunyi), tabel batas panggilan per paket di Integrasi, pilihan paket di formulir kontak, ajakan "trial 7 hari" di landing, serta halaman Paket & harga dan Perbandingan paket di brosur PDF (kini 7 halaman, edisi Des 2026). Masa akses klien tetap diatur admin di Pengguna. Tabel `Invoice` dan kolom `Account.plan` dibiarkan di database (tidak dipakai). Semua akun klien diatur aktif sampai 31 Des 2026 23.59 WIB.
+
+### Diubah
+
+- **Lebih sedikit kode dikirim ke database sumber.** Jaringan ke database sumber lambat (ping ±195 ms; 10.000 kode ±1,8 dtk, 50.000 kode ±20 dtk), jadi besar array kode menentukan waktu query.
+  - Kode gambar proyek (item yang cocok lewat teks gambar/ucapan video) kini membawa waktu terbitnya dan dipotong ke rentang tanggal permintaan, seperti pencocokan tersimpan; sebelumnya semuanya dikirim di setiap query (Polisi 8.006, PPIS 11.756).
+  - `filterCodes` memotong pencocokan tersimpan dan kode gambar ke kode yang diperiksa saja (filter kategori AI, penanda "kata kunci di gambar").
+  - Proyek berkeyword banyak (pencocokan tersimpan) tanpa filter tambahan: daftar dan hitungan diambil dari database Signalbase; database sumber hanya memastikan kandidat satu halaman (spam, jendela waktu), lalu isi itemnya dibaca. Diukur di produksi (PPIS): daftar sosial 7 hari 53 dtk → 0,9 dtk, online 7 hari 30 dtk → 1,6 dtk, Beranda "Semua" dari timeout → ±2,5 dtk; halaman sama (100/100 dan 99/100). Hitungan sosial bisa sedikit lebih tinggi daripada di sumber (+3% untuk 2 hari) karena post yang ditandai spam di sumber ikut terhitung.
 
 ### Diperbaiki
 

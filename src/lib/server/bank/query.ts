@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 // Every user-supplied value is passed as a bound parameter.
 import type { KeyScope } from "@/lib/media/keyScope";
 import { keywordToQuery } from "@/lib/media/keywordExpr";
-import { codesBetween } from "@/lib/media/matchSet";
+import { codesBetween, mergeBetween } from "@/lib/media/matchSet";
 import type { MediaType } from "@/lib/media/types";
 import { escapeLike, parseSearch } from "@/lib/media/searchQuery";
 
@@ -75,7 +75,7 @@ function scopeConditions(type: MediaType, scope: KeyScope, bind: (value: unknown
   const social = type === "social";
   const where: string[] = [];
   const keywordTs = keywordQuery(scope.keywords);
-  const imageCodes = scope.imageCodes?.[type];
+  const imageCodes = scope.imageCodes?.[type] && codesBetween(scope.imageCodes[type], range.from, range.to);
   const matched = scope.matched?.[type];
   if (keywordTs) {
     // A long keyword list whose matches are stored (server/projectMatches.ts): only the stored codes of the requested
@@ -102,6 +102,34 @@ function scopeConditions(type: MediaType, scope: KeyScope, bind: (value: unknown
   return where;
 }
 
+const SINCE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+
+/** The request's date range for stored match sets: from (YYYY-MM-DD, or the exact `since` when later) and to (YYYY-MM-DD). */
+export function requestRange(params: URLSearchParams) {
+  const since = params.get("since");
+  const sinceAt = since && SINCE.test(since) ? since.replace(" ", "T") : null;
+  const fromDay = isDate(params.get("from")) ? params.get("from") : null;
+  return { from: sinceAt && (!fromDay || sinceAt > fromDay) ? sinceAt : fromDay, to: isDate(params.get("to")) ? params.get("to") : null };
+}
+
+/** Request filters that only the source database can check (everything in FILTER_PARAMS but the dates). */
+const SOURCE_ONLY_FILTERS = FILTER_PARAMS.filter((k) => k !== "from" && k !== "to" && k !== "since");
+
+/**
+ * A project's items for a request, oldest first, straight from its stored keyword and image-text matches (Signalbase
+ * database), or null when the request has filters or the scope has restrictions only the source database can check.
+ * Sending a long project's codes to the source took seconds to minutes over the link (PPIS 2 days: 41 s for a count that
+ * runs 0.25 s there); with this, lists and counts send at most a page's worth.
+ */
+export function storedItems(type: MediaType, params: URLSearchParams, scope: KeyScope) {
+  const matched = scope.matched?.[type];
+  if (!matched || SOURCE_ONLY_FILTERS.some((k) => params.get(k))) return null;
+  if (scope.analyzedOnly || scope.relevance || scope.language || scope.provinces.length || scope.categories.length || scope.minLevel || scope.alsoKeywords?.length) return null;
+  const { from, to } = requestRange(params);
+  const now = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Jakarta" }).replace(" ", "T");
+  return mergeBetween(matched, scope.imageCodes?.[type], from, to, now);
+}
+
 /** WHERE clause and bound values for the request filters within an API key's scope. */
 export function buildWhere(type: MediaType, params: URLSearchParams, scope: KeyScope) {
   const c = COLUMNS[type];
@@ -114,12 +142,9 @@ export function buildWhere(type: MediaType, params: URLSearchParams, scope: KeyS
   // Timestamps outside this window are scraper errors (some rows say 1925).
   where.push(`${c.timestamp} >= '2010-01-01'`, `${c.timestamp} <= now()`);
 
-  // The request's date range (from/to, or an exact `since`), for the stored matches of a long keyword list.
+  where.push(...scopeConditions(type, scope, bind, requestRange(params)));
   const since = get("since");
-  const sinceOk = !!since && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(since);
-  const fromDay = isDate(get("from")) ? get("from") : null;
-  const lower = sinceOk && (!fromDay || since.replace(" ", "T") > fromDay) ? since.replace(" ", "T") : fromDay;
-  where.push(...scopeConditions(type, scope, bind, { from: lower, to: isDate(get("to")) ? get("to") : null }));
+  const sinceOk = !!since && SINCE.test(since);
 
   // The search box (lib/media/searchQuery.ts): parts are alternatives; words, "phrases" and @accounts in a part all match.
   const search = get("q")?.trim();
