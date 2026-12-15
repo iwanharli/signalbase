@@ -21,7 +21,7 @@
 
 /* List */
 /* Every row is its own grid, so all columns need fixed or fractional widths (no auto) to line up with the header. */
-.list { --cols: minmax(200px, 1.5fr) minmax(140px, 1.1fr) minmax(150px, 1.3fr) 110px 120px 130px 286px;
+.list { --cols: minmax(180px, 1.2fr) minmax(170px, 1.4fr) 130px minmax(110px, 1fr) 110px 120px 130px 286px;
   border-radius: 22px; overflow: hidden; background: var(--mantine-color-body); border: 1px solid var(--mantine-color-default-border);
   box-shadow: 0 1px 2px rgba(15,10,40,.04); animation: rise 600ms cubic-bezier(.2,.8,.2,1) both; animation-delay: 80ms; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--mantine-color-default-border); }
@@ -60,7 +60,8 @@
 
 .cell { min-width: 0; font-size: 13px; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.chip { padding: 2px 8px; border-radius: 7px; font-size: 12px; font-weight: 700; color: var(--mantine-color-violet-8); background: var(--mantine-color-violet-0); }
+.chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: 7px; font-size: 12px; font-weight: 700; color: var(--mantine-color-violet-8); background: var(--mantine-color-violet-0); }
+.count { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .more { padding: 2px 6px; font-size: 12px; font-weight: 700; color: var(--mantine-color-dimmed); }
 .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.45; }
 .muted { color: var(--mantine-color-dimmed); }

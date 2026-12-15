@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Modal, Skeleton } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
@@ -15,6 +15,7 @@ import { projectPath, projectSettingsPath } from "@/lib/activeProject";
 import classes from "./projectList.module.css";
 import { Tip } from "../ui/Tip";
 import { useRole } from "../shell/RoleContext";
+import type { ProjectCount } from "@/app/api/admin/projects/counts/route";
 
 type Filter = "active" | "revoked";
 
@@ -37,7 +38,26 @@ function AiCell({ apiKey }: { apiKey: ProjectRow }) {
   );
 }
 
-function KeyRow({ apiKey, provinceName, onRevoke, callsToday }: { apiKey: ProjectRow; provinceName: (code: string) => string; onRevoke: (key: ProjectRow) => void; callsToday?: number }) {
+/** Items the project reads from the source bank over the last 30 days (social posts and news). */
+function DataCell({ count }: { count?: ProjectCount }) {
+  if (!count) return <span className={classes.muted}>—</span>;
+  if ("pending" in count) {
+    const shares = Object.values(count.matching);
+    const done = shares.length ? Math.round((shares.reduce((a, b) => a + b, 0) / shares.length) * 100) : null;
+    return <Tip label="Jumlah sedang dihitung; angka muncul otomatis."><span className={classes.muted}>{done !== null && done < 100 ? `Mencocokkan ${done}%` : "Menghitung…"}</span></Tip>;
+  }
+  const total = (count.social ?? 0) + (count.online ?? 0);
+  return (
+    <Tip label="Post dan berita yang cocok dengan keyword proyek, 30 hari terakhir">
+      <span className={classes.aiCell}>
+        <b className={classes.count}>{formatNumber(total)}</b>
+        <small>{count.social !== null && `${formatNumber(count.social)} sosmed`}{count.social !== null && count.online !== null && " · "}{count.online !== null && `${formatNumber(count.online)} berita`}</small>
+      </span>
+    </Tip>
+  );
+}
+
+function KeyRow({ apiKey, provinceName, onRevoke, callsToday, count }: { apiKey: ProjectRow; provinceName: (code: string) => string; onRevoke: (key: ProjectRow) => void; callsToday?: number; count?: ProjectCount }) {
   const revoked = !!apiKey.revokedAt;
   const recent = isRecentlyUsed(apiKey);
   const restrictions = scopeRestrictions(apiKey.scope, provinceName);
@@ -55,8 +75,12 @@ function KeyRow({ apiKey, provinceName, onRevoke, callsToday }: { apiKey: Projec
 
       <div className={classes.cell} role="cell" data-label="Kata kunci">
         {apiKey.keywords.length
-          ? <span className={classes.chips}>{apiKey.keywords.slice(0, 3).map((w) => <span key={w} className={classes.chip}>{w}</span>)}{apiKey.keywords.length > 3 && <span className={classes.more}>+{apiKey.keywords.length - 3}</span>}</span>
+          ? <span className={classes.chips}>{apiKey.keywords.slice(0, 2).map((w) => <span key={w} className={classes.chip} title={w}>{w}</span>)}{apiKey.keywords.length > 2 && <span className={classes.more}>+{apiKey.keywords.length - 2}</span>}</span>
           : <span className={classes.muted}>Semua</span>}
+      </div>
+
+      <div className={classes.cell} role="cell" data-label="Data 30 hari">
+        {revoked ? <span className={classes.muted}>—</span> : <DataCell count={count} />}
       </div>
 
       <div className={classes.cell} role="cell" data-label="Cakupan">
@@ -121,6 +145,15 @@ export function ProjectList() {
   const role = useRole(); // viewers are read-only: no "Buat proyek"
   const keys = useApi<ProjectRow[]>("/api/admin/projects");
   const usage = useApi<Usage>("/api/admin/usage");
+  const counts = useApi<Record<string, ProjectCount>>("/api/admin/projects/counts");
+  // A long keyword list is counted in the background: ask again until every number is in.
+  const countsPending = !!counts.data && Object.values(counts.data).some((c) => "pending" in c);
+  const reloadCounts = counts.reload;
+  useEffect(() => {
+    if (!countsPending) return;
+    const timer = setTimeout(() => void reloadCounts(), 20_000);
+    return () => clearTimeout(timer);
+  }, [countsPending, counts.data, reloadCounts]);
   const provinceName = useProvinceNames();
   const [filter, setFilter] = useState<Filter>("active");
   const [search, setSearch] = useState("");
@@ -188,14 +221,14 @@ export function ProjectList() {
         </div>
 
         <div className={classes.head} role="row">
-          <span role="columnheader">Proyek</span><span role="columnheader">Kata kunci</span><span role="columnheader">Cakupan</span>
+          <span role="columnheader">Proyek</span><span role="columnheader">Kata kunci</span><span role="columnheader">Data 30 hari</span><span role="columnheader">Cakupan</span>
           <span role="columnheader"><IconRobot size={13} />AI</span><span role="columnheader">Instansi</span><span role="columnheader">Terakhir dipakai</span><span role="columnheader">Aksi</span>
         </div>
 
         {!keys.data ? (
           Array.from({ length: 3 }, (_, i) => <div key={i} className={classes.skeletonRow}><Skeleton h={22} radius="md" /></div>)
         ) : rows.length ? (
-          rows.map((k) => <KeyRow key={k.id} apiKey={k} provinceName={provinceName} onRevoke={setRevoking} callsToday={usage.data?.perKey[k.id]} />)
+          rows.map((k) => <KeyRow key={k.id} apiKey={k} provinceName={provinceName} onRevoke={setRevoking} callsToday={usage.data?.perKey[k.id]} count={counts.data?.[k.id]} />)
         ) : (
           <div className={classes.empty}>
             <IconKey size={24} />
