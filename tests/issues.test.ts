@@ -45,6 +45,14 @@ test("AND / OR expressions are matched by full-text search, plain keywords still
   assert.match(mixed.sql, /\(ni\.title ILIKE \$4\) AND ni\.title NOT ILIKE \$5/);
 });
 
+test("a long keyword list is matched wholly by full-text search, as one query", () => {
+  const keywords = [...Array.from({ length: 59 }, (_, i) => `kata${i}`), "malut and banjir"];
+  const f = titleFilter(keywords, 2);
+  assert.equal(f.sql.split(" AND ni.title NOT ILIKE")[0], "to_tsvector('indonesian', ni.title) @@ to_tsquery('indonesian', $2)");
+  assert.equal(f.params[0], keywords.map((k) => (keywordToQuery(k) as { query: string }).query).join(" | "));
+  assert.doesNotMatch(f.sql, /strpos/);
+});
+
 test("keywords that cannot be read match no issue instead of every issue", () => {
   assert.match(titleFilter(['"unclosed'], 2).sql, /^FALSE AND /);
 });

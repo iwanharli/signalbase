@@ -58,10 +58,15 @@ export const topicTerms = (topic: IssueTopic): readonly string[] => ISSUE_TOPICS
  * took 11–15 s over a week of issues, strpos 3–8 s, with the same issues matched.
  * AND / OR expressions (keywordExpr.ts) are matched as everywhere else, by full-text search: as text they never occur in
  * a title, so EWS Maluku Utara (279 expressions) got no issue at all, after 60 s of strpos over 30 days (full-text: 5 s).
+ * A long list (SUBSTRING_MAX) is matched wholly by full-text, as its media are: strpos of SCOPE's 304 plain keywords over
+ * 30 days (186k issues) took 19 s, 61 s with its expressions, past the timeout; full-text 3.5 s, 98% the same issues.
+ * Short lists keep strpos, which also finds a keyword inside a word ("polri" in "Kapolri", 10% of Polisi's issues).
  */
+const SUBSTRING_MAX = 60; // = MANY_KEYWORDS (server/projectMatches.ts), not imported: this module is shared with the client
 export function titleFilter(keywords: string[], first: number, topic: readonly string[] = [], column = "ni.title") {
-  const plain = keywords.filter((k) => !isKeywordExpression(k)).map((k) => k.toLowerCase());
-  const exprQuery = keywords.filter(isKeywordExpression).flatMap((k) => {
+  const long = keywords.length >= SUBSTRING_MAX;
+  const plain = long ? [] : keywords.filter((k) => !isKeywordExpression(k)).map((k) => k.toLowerCase());
+  const exprQuery = keywords.filter((k) => long || isKeywordExpression(k)).flatMap((k) => {
     const r = keywordToQuery(k);
     return "query" in r && r.query ? [r.query] : [];
   }).join(" | ");
