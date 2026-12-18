@@ -1,8 +1,9 @@
 // Posts and news per keyword of a project over the last 7, 30 or 90 days, within the project's other restrictions (the
 // Kata kunci tab). Items that match only through the text in their image are left out of the per-keyword numbers.
 // Shared by the route and the overview warmer, so the tab opens from cache.
-import { allowsType, parseKeyScope, type KeyScope } from "@/lib/media/keyScope";
+import { allowsType, hasExtraRestrictions, parseKeyScope, type KeyScope } from "@/lib/media/keyScope";
 import { groupKeywords, parseKeywordGroups } from "@/lib/media/keywordGroups";
+import { codesBetween, type MatchSets } from "@/lib/media/matchSet";
 import { MEDIA_TYPES, type MediaType } from "@/lib/media/types";
 import { sharedCache } from "./bank/cache";
 import { REQUEST_TIMEOUT_MS, withLongTimeout } from "./bank/pool";
@@ -13,9 +14,11 @@ export const KEYWORD_RANGES = [7, 30, 90] as const;
 /** Long lists (MANY_KEYWORDS, projectMatches.ts) are counted one small indexed query per keyword (and per group), in the
  *  background; Beranda skips the per-keyword breakdown for them. */
 export { MANY_KEYWORDS } from "./projectMatches";
-import { MANY_KEYWORDS } from "./projectMatches";
+import { MANY_KEYWORDS, matchSets } from "./projectMatches";
 const MANY_TIMEOUT_MS = 5 * 60_000;
-const PARALLEL = 3;
+/** Below the analytics pool's 3 connections: the "Data 30 hari" column counts every long-list project at once, and with
+ *  3 each they held the whole pool, so the warmer's other steps failed waiting for a connection. */
+const PARALLEL = 2;
 type Counts = { keyword: string; social: number | null; online: number | null }[];
 type GroupCounts = { name: string; social: number | null; online: number | null }[];
 export type KeywordCounts = { days: number; from: string; keywords: Counts; groups: GroupCounts; total: Record<MediaType, number | null>; pending?: boolean };
@@ -74,12 +77,20 @@ export async function keywordCounts(id: string, days: number): Promise<KeywordCo
   const grouped = groupKeywords(scope.keywords, parseKeywordGroups(key.keywordGroups, scope.keywords));
   const result = await cache(`${id}|${days}|${from}|${JSON.stringify(scope)}|${JSON.stringify(grouped)}`, async () => {
     const many = scope.keywords.length >= MANY_KEYWORDS;
+    // The total of a long list is the number of its stored matches (projectMatches.ts) when they reach back to `from`
+    // and nothing else narrows the scope: searching all keywords at once took over 5 min for EWS Maluku Utara (279).
+    const stored: MatchSets = many && !hasExtraRestrictions(scope) ? await matchSets(id, scope.keywords).catch(() => ({})) : {};
+    const storedTotal = (t: MediaType) => {
+      const set = stored[t];
+      return set && set.coverFrom <= from ? codesBetween(set, from, null).length : null;
+    };
     const count = async (t: MediaType) => {
       if (!allowsType(scope, t)) return null;
       if (!many) return countType(t, scope, from, grouped.map((g) => g.keywords));
-      const lists = [...scope.keywords.map((k) => [k]), ...grouped.map((g) => g.keywords), scope.keywords];
-      const counts = await countEach(t, scope, from, lists);
-      return { counts: counts.slice(0, -1), total: counts[counts.length - 1] ?? 0 };
+      const lists = [...scope.keywords.map((k) => [k]), ...grouped.map((g) => g.keywords)];
+      const total = storedTotal(t);
+      const counts = await countEach(t, scope, from, total === null ? [...lists, scope.keywords] : lists);
+      return { counts: counts.slice(0, lists.length), total: total ?? counts[lists.length] ?? 0 };
     };
     // One media type after the other for a long list, so it never takes the whole analytics pool.
     const byType = many ? [] as Awaited<ReturnType<typeof count>>[] : await Promise.all(MEDIA_TYPES.map(count));

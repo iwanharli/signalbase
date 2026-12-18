@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { keywordToQuery } from "../src/lib/media/keywordExpr";
 import { likePatterns, parseIssueDays, parseIssueTopic, titleFilter, topicTerms } from "../src/lib/issues";
 
 test("only the offered periods are accepted, and 7 days is the default", () => {
@@ -28,6 +29,24 @@ test("a topic adds its own any-of group between the keywords and the spam skips,
   assert.equal(sql, "EXISTS (SELECT 1 FROM unnest($2::text[]) k WHERE strpos(lower(ni.title), k) > 0) AND (ni.title ILIKE $3 OR ni.title ILIKE $4 OR ni.title ILIKE $5) AND ni.title NOT ILIKE $6 AND ni.title NOT ILIKE $7 AND ni.title NOT ILIKE $8 AND ni.title NOT ILIKE $9 AND ni.title NOT ILIKE $10");
   assert.deepEqual(params, [["kapolri"], "%polisi%", "%polri%", "%polda%", ...SKIP_PARAMS]);
   assert.match(titleFilter([], 2, ["polisi"]).sql, /^TRUE AND \(ni\.title ILIKE \$2\) AND ni\.title NOT ILIKE \$3/);
+});
+
+test("AND / OR expressions are matched by full-text search, plain keywords still by strpos", () => {
+  const expr = '(toleransi or kerukunan) and (malut or "maluku utara")';
+  const exprTs = (keywordToQuery(expr) as { query: string }).query;
+  const only = titleFilter([expr], 2);
+  assert.equal(only.sql.split(" AND ni.title NOT ILIKE")[0], "to_tsvector('indonesian', ni.title) @@ to_tsquery('indonesian', $2)");
+  assert.deepEqual(only.params, [exprTs, ...SKIP_PARAMS]);
+
+  const mixed = titleFilter(["Polisi", expr, "polri"], 2, ["polda"]);
+  assert.equal(mixed.sql.split(" AND (ni.title ILIKE")[0],
+    "(EXISTS (SELECT 1 FROM unnest($2::text[]) k WHERE strpos(lower(ni.title), k) > 0) OR to_tsvector('indonesian', ni.title) @@ to_tsquery('indonesian', $3))");
+  assert.deepEqual(mixed.params.slice(0, 3), [["polisi", "polri"], exprTs, "%polda%"]);
+  assert.match(mixed.sql, /\(ni\.title ILIKE \$4\) AND ni\.title NOT ILIKE \$5/);
+});
+
+test("keywords that cannot be read match no issue instead of every issue", () => {
+  assert.match(titleFilter(['"unclosed'], 2).sql, /^FALSE AND /);
 });
 
 test("only the listed topics are accepted, and Isu Nasional is the default", () => {

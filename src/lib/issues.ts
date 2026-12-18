@@ -1,4 +1,5 @@
 // Shared by the Isu page and its API: periods, row types and the keyword filter on issue titles.
+import { isKeywordExpression, keywordToQuery } from "@/lib/media/keywordExpr";
 
 export const ISSUE_PERIODS = [{ days: 1, label: "1 hari" }, { days: 3, label: "3 hari" }, { days: 7, label: "7 hari" }, { days: 14, label: "14 hari" }, { days: 30, label: "1 bulan" }] as const;
 export type IssueDays = (typeof ISSUE_PERIODS)[number]["days"];
@@ -51,16 +52,30 @@ export const topicTerms = (topic: IssueTopic): readonly string[] => ISSUE_TOPICS
 
 /**
  * WHERE fragment: title mentions any project keyword (none = all) AND any topic term (none = all) AND contains no
- * SPAM_TERMS word. Params are numbered from `first`, in that order; the keywords are one lower-cased text[] param.
- * Keywords go through strpos over one array rather than one ILIKE each: with 346 keywords (PPIS) the ILIKE chain took
- * 11–15 s over a week of issues, strpos 3–8 s, with the same issues matched.
+ * SPAM_TERMS word. Params are numbered from `first`, in that order: the plain keywords as one lower-cased text[] param,
+ * then the expressions as one tsquery, then the topic and spam patterns.
+ * Plain keywords go through strpos over one array rather than one ILIKE each: with 346 keywords (PPIS) the ILIKE chain
+ * took 11–15 s over a week of issues, strpos 3–8 s, with the same issues matched.
+ * AND / OR expressions (keywordExpr.ts) are matched as everywhere else, by full-text search: as text they never occur in
+ * a title, so EWS Maluku Utara (279 expressions) got no issue at all, after 60 s of strpos over 30 days (full-text: 5 s).
  */
 export function titleFilter(keywords: string[], first: number, topic: readonly string[] = [], column = "ni.title") {
-  const params: unknown[] = [...(keywords.length ? [keywords.map((k) => k.toLowerCase())] : []), ...likePatterns([...topic]), ...likePatterns(SPAM_TERMS)];
+  const plain = keywords.filter((k) => !isKeywordExpression(k)).map((k) => k.toLowerCase());
+  const exprQuery = keywords.filter(isKeywordExpression).flatMap((k) => {
+    const r = keywordToQuery(k);
+    return "query" in r && r.query ? [r.query] : [];
+  }).join(" | ");
+  const keywordParams = [...(plain.length ? [plain] : []), ...(exprQuery ? [exprQuery] : [])];
+  const params: unknown[] = [...keywordParams, ...likePatterns([...topic]), ...likePatterns(SPAM_TERMS)];
   const any = (from: number, count: number) => `(${Array.from({ length: count }, (_, i) => `${column} ILIKE $${first + from + i}`).join(" OR ")})`;
-  const kw = keywords.length ? 1 : 0;
+  const kw = keywordParams.length;
+  const matches = [
+    ...(plain.length ? [`EXISTS (SELECT 1 FROM unnest($${first}::text[]) k WHERE strpos(lower(${column}), k) > 0)`] : []),
+    ...(exprQuery ? [`to_tsvector('indonesian', ${column}) @@ to_tsquery('indonesian', $${first + (plain.length ? 1 : 0)})`] : []),
+  ];
   const parts = [
-    kw ? `EXISTS (SELECT 1 FROM unnest($${first}::text[]) k WHERE strpos(lower(${column}), k) > 0)` : "TRUE",
+    // Keywords that all failed to parse leave nothing to match: no issue, as with a keyword no title contains.
+    keywords.length ? (matches.length > 1 ? `(${matches.join(" OR ")})` : matches[0] ?? "FALSE") : "TRUE",
     ...(topic.length ? [any(kw, topic.length)] : []),
     ...SPAM_TERMS.map((_, i) => `${column} NOT ILIKE $${first + kw + topic.length + i}`),
   ];

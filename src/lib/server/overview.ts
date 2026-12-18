@@ -54,8 +54,8 @@ async function step(name: string, run: () => Promise<unknown>) {
 }
 
 /** Overview and default 7-day insights, then the 14- and 30-day ones (a cold 30-day social scan takes ~25 s).
- *  Whole bank first, then each active key one at a time (keyword searches are heavy; this keeps the source DB calm).
- *  Each project's SNA (issue view of 7 days and the mention graph of 1 day, as the page opens) is warmed too. */
+ *  Whole bank first, then the active keys one at a time (keyword searches are heavy; this keeps the source DB calm), in
+ *  three rounds: the pages as they open, then SNA and keyword counts, then the 30- and 14-day ranges. */
 async function warmAll() {
   // Filter choices first: every media page asks for them, and cold they take ~13 s.
   await step("filter options", () => Promise.all([filterOptions("social"), filterOptions("online")]));
@@ -63,7 +63,10 @@ async function warmAll() {
   await step("freshness", dataFreshness);
   await step("bank insights 7", () => Promise.all([typeInsights("social", 7), typeInsights("online", 7)]));
   await step("bank sna", () => snaGraph(1, DEFAULT_SNA_LIMIT));
-  const keys = await prisma.project.findMany({ where: { revokedAt: null }, select: { id: true, name: true, scope: true, keywords: true } });
+  // Shortest keyword list first: a light project (demo-bsi, 5 keywords) is ready in a minute or two after a restart
+  // instead of waiting behind the long lists' minutes of searching.
+  const keys = (await prisma.project.findMany({ where: { revokedAt: null }, select: { id: true, name: true, scope: true, keywords: true } }))
+    .sort((a, b) => a.keywords.length - b.keywords.length);
   // With the items each project matches by image text, so the warmed caches are the ones its pages ask for.
   const scopes = await Promise.all(keys.map((key) => withImageCodes(key.id, parseKeyScope(key.scope, key.keywords))));
   // A long keyword list is searched in minutes until its matches are stored (projectMatches.ts): not warmed until then,
@@ -72,6 +75,8 @@ async function warmAll() {
   const month = new Date(Date.now() - 30 * 86_400_000).toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
   const waiting = (i: number) => usesMatches(keys[i].keywords)
     && !Object.values(scopes[i].matched ?? {}).some((m) => m && m.coverFrom <= month);
+  // First what every project's pages show as they open (Beranda, Media Sosial/Online, Isu Media Online), for all
+  // projects; only then the slower SNA and keyword counts, so no project's first page waits for another's extras.
   for (const [i, scope] of scopes.entries()) {
     const name = keys[i].name;
     if (waiting(i)) continue;
@@ -80,6 +85,10 @@ async function warmAll() {
     await step(`${name} media`, () => warmMediaPages(scope));
     // Online issues as Beranda and the issue page open them: matching their titles to a long keyword list takes seconds.
     if (allowsType(scope, "online")) await step(`${name} isu online 7`, () => listIssues(DEFAULT_ISSUE_DAYS, scope.keywords, DEFAULT_ISSUE_TOPIC));
+  }
+  for (const [i, scope] of scopes.entries()) {
+    const name = keys[i].name;
+    if (waiting(i)) continue;
     // SNA as the page opens it (issue view: 10 and 25 accounts per issue; mention view: 1, 3 and 7 days).
     for (const limit of [25, 50] as const) await step(`${name} sna isu ${limit}`, () => snaIssueGraph(keys[i].id, 7, limit, null, null));
     for (const days of [1, 3, 7] as const) await step(`${name} sna mention ${days}`, () => snaGraph(days, DEFAULT_SNA_LIMIT, scope));
