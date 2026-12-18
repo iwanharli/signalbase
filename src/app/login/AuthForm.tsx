@@ -48,11 +48,11 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           ) : <>
           {inactive && !error && <Alert color="yellow" variant="light">Akun Anda belum aktif atau sudah dinonaktifkan. Hubungi admin.</Alert>}
           {error && <Alert color="red" variant="light">{error}</Alert>}
-          {register && <TextInput label="Nama" leftSection={<IconId size={16} />} value={name} onChange={(e) => setName(e.currentTarget.value)} autoComplete="name" required />}
-          {register && <TextInput label="Instansi" leftSection={<IconBuilding size={16} />} placeholder="mis. Polda Riau" value={institution} onChange={(e) => setInstitution(e.currentTarget.value)} autoComplete="organization" required />}
-          {register && <Textarea label="Yang ingin dipantau" placeholder="Topik atau kata kunci, mis. karhutla, demo buruh, nama pejabat" value={topics} onChange={(e) => setTopics(e.currentTarget.value)}
+          {register && <TextInput label="Nama" leftSection={<IconId size={16} />} placeholder="Nama lengkap Anda" value={name} onChange={(e) => setName(e.currentTarget.value)} autoComplete="name" required />}
+          {register && <TextInput label="Instansi" leftSection={<IconBuilding size={16} />} placeholder="Nama instansi, perusahaan, atau organisasi" value={institution} onChange={(e) => setInstitution(e.currentTarget.value)} autoComplete="organization" required />}
+          {register && <Textarea label="Yang ingin dipantau" placeholder="Nama lembaga atau merek, tokoh, produk, atau isu. Mis. nama instansi Anda, layanan publik, harga bahan pokok, banjir" value={topics} onChange={(e) => setTopics(e.currentTarget.value)}
             autosize minRows={2} maxRows={4} required description="Kami menyiapkan proyek pemantauan dari sini." />}
-          <TextInput label="Username" leftSection={<IconUser size={16} />} value={username} onChange={(e) => setUsername(e.currentTarget.value)} autoComplete="username" required
+          <TextInput label="Username" leftSection={<IconUser size={16} />} placeholder={register ? "mis. humas_instansi" : undefined} value={username} onChange={(e) => setUsername(e.currentTarget.value)} autoComplete="username" required
             description={register ? "Huruf kecil, angka, titik, atau garis bawah" : undefined} />
           <PasswordInput label="Kata sandi" leftSection={<IconLock size={16} />} value={password} onChange={(e) => setPassword(e.currentTarget.value)}
             autoComplete={register ? "new-password" : "current-password"} description={register ? "Minimal 8 karakter" : undefined} required />
