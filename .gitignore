@@ -26,3 +26,6 @@ __pycache__/
 
 # TikTok copies played when the browser cannot load TikTok (VIDEO_CACHE_DIR default)
 /.video-cache/
+
+# Client keyword lists (data, not code)
+docs/Keyword Malut.xlsx
