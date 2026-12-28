@@ -3,7 +3,7 @@
 import { allowsType, OPEN_SCOPE, parseKeyScope, type KeyScope } from "@/lib/media/keyScope";
 import type { DailyCount, MediaItem, MediaType, MoodCount } from "@/lib/media/types";
 import { countExact, dailyVolume, filterOptions, listItems, moodBreakdown } from "./bank";
-import { sharedCache } from "./bank/cache";
+import { awaitingRefresh, sharedCache } from "./bank/cache";
 import { filterKey } from "./bank/query";
 import { prisma } from "./db";
 import { berandaScope, typeInsights } from "./insights";
@@ -134,20 +134,19 @@ async function warmMediaPages(scope: KeyScope) {
 /** Keeps every overview (admin's whole bank and each key's Beranda) computed in the background, so opening one never waits
  *  on the source DB. Runs once per server process; a run that is still busy is not started twice. */
 export function warmOverview() {
-  const g = globalThis as unknown as { overviewWarmer?: NodeJS.Timeout };
+  const g = globalThis as unknown as { overviewWarmer?: boolean };
   if (g.overviewWarmer) return;
-  let running = false;
+  g.overviewWarmer = true;
   const warm = async () => {
-    if (running) return;
-    running = true;
     const started = Date.now();
     try {
-      await warmAll();
-      const took = Date.now() - started;
-      if (took > SLOW_WARM_MS) console.warn(`[overview] slow warm-up: ${took} ms`);
-    } catch (e) { console.warn("[overview] warm failed:", (e as Error).message); } finally { running = false; }
+      // Each stale cache is refreshed and waited for, one step at a time (see awaitingRefresh).
+      await awaitingRefresh(warmAll);
+    } catch (e) { console.warn("[overview] warm failed:", (e as Error).message); }
+    const took = Date.now() - started;
+    if (took > SLOW_WARM_MS) console.warn(`[overview] slow warm-up: ${took} ms`);
+    // The source DB rests at least as long as the run kept it busy, so the warmer takes at most half its time.
+    setTimeout(warm, Math.max(WARM_EVERY_MS, took)).unref?.();
   };
   void warm();
-  g.overviewWarmer = setInterval(warm, WARM_EVERY_MS);
-  g.overviewWarmer.unref?.();
 }

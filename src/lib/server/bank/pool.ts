@@ -9,8 +9,11 @@ import { Pool, type PoolClient } from "pg";
 type PoolName = "main" | "analytics";
 const globalRef = globalThis as unknown as { bankPools?: Partial<Record<PoolName, Pool>> };
 
+// 28 Des 2026: the source allows 100 connections (3 reserved) and had 30 open, 9 of them Signalbase's; main went from 6 to
+// 10 after API requests failed waiting for a free one. Opening a connection takes ±1.6 s (remote, TLS), so idle ones are
+// kept a minute instead of pg's 10 s.
 const SETTINGS: Record<PoolName, { max: number; connectionTimeoutMillis: number }> = {
-  main: { max: 6, connectionTimeoutMillis: 10_000 },
+  main: { max: 10, connectionTimeoutMillis: 10_000 },
   analytics: { max: 3, connectionTimeoutMillis: 180_000 },
 };
 
@@ -21,6 +24,7 @@ function pool(name: PoolName) {
   pools[name] ??= new Pool({
     connectionString,
     ...SETTINGS[name],
+    idleTimeoutMillis: 60_000,
     statement_timeout: 25_000,
     ssl: { rejectUnauthorized: false },
     // The source stores post/news times and created_at as Jakarta wall-clock time without a zone, while its server runs in

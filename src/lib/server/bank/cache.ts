@@ -4,7 +4,18 @@
 // With `staleWhileRevalidate`, an expired entry that already loaded is still returned at once while one
 // background load replaces it, so a slow query never makes a visitor wait after the first time.
 
-type Entry<T> = { at: number; value: Promise<T>; ready: boolean; refreshing?: boolean };
+import { AsyncLocalStorage } from "node:async_hooks";
+
+type Entry<T> = { at: number; value: Promise<T>; ready: boolean; refreshing?: Promise<T> };
+
+// On globalThis: the warmer (instrumentation) and the route handlers load separate copies of this module.
+const awaiting = ((globalThis as unknown as { sbAwaitRefresh?: AsyncLocalStorage<true> }).sbAwaitRefresh ??= new AsyncLocalStorage<true>());
+
+/** Runs `fn` so that every stale entry it reads is refreshed and waited for, not served stale with the refresh left in
+ *  the background. For the background warmer: it then loads one thing at a time. 28 Des 2026: a warm-up read every
+ *  stale entry at once and set off dozens of background refreshes, which filled the source pools; API requests (KIPERMAS)
+ *  waited 10 s for a connection and failed ("timeout exceeded when trying to connect"). */
+export const awaitingRefresh = <T>(fn: () => Promise<T>) => awaiting.run(true, fn);
 
 export function createCache<T>({ ttlMs, maxEntries = 200, staleWhileRevalidate = false }: { ttlMs: number; maxEntries?: number; staleWhileRevalidate?: boolean }) {
   const entries = new Map<string, Entry<T>>();
@@ -15,7 +26,7 @@ export function createCache<T>({ ttlMs, maxEntries = 200, staleWhileRevalidate =
     value.then(
       () => { entry.ready = true; if (previous) entries.set(key, entry); },
       () => {
-        if (previous) previous.refreshing = false; // keep serving the old value, retry on a later call
+        if (previous) previous.refreshing = undefined; // keep serving the old value, retry on a later call
         else if (entries.get(key) === entry) entries.delete(key);
       },
     );
@@ -30,8 +41,8 @@ export function createCache<T>({ ttlMs, maxEntries = 200, staleWhileRevalidate =
     const hit = entries.get(key);
     if (hit && Date.now() - hit.at < ttlMs) return hit.value;
     if (hit && staleWhileRevalidate && hit.ready) {
-      if (!hit.refreshing) { hit.refreshing = true; start(key, load, hit); }
-      return hit.value;
+      hit.refreshing ??= start(key, load, hit);
+      return awaiting.getStore() ? hit.refreshing : hit.value;
     }
     return start(key, load);
   };
